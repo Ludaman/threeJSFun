@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threejs-lab-v3';
+const CACHE_NAME = 'threejs-lab-v4';
 
 const ASSETS = [
   './',
@@ -44,7 +44,35 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+
+  const url = new URL(event.request.url);
+  const isVendor = url.pathname.includes('/vendor/');
+
+  if (isVendor) {
+    // Vendored Three.js modules never change within a version: cache-first
+    event.respondWith(
+      caches.match(event.request, { ignoreSearch: true }).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
+  // App shell (HTML/CSS/JS): network-first so updates show immediately, offline cache fallback
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    fetch(event.request)
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(event.request, { ignoreSearch: true }))
   );
 });

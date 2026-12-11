@@ -747,11 +747,23 @@ animate();
 
 // Register offline Service Worker
 if ('serviceWorker' in navigator) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloadedForUpdate = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController && !reloadedForUpdate) {
+      reloadedForUpdate = true;
+      window.location.reload();
+    }
+  });
+
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('./sw.js')
-      .then(() => {
-        offlineStatus.textContent = 'Offline Cached • WebGL';
+      .then((reg) => {
+        reg.update().catch(() => {});
+        if (!offlineStatus.textContent.includes('Software')) {
+          offlineStatus.textContent = 'Offline Cached • WebGL';
+        }
       })
       .catch(() => {
         // Fine when opened without SW scope
