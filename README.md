@@ -1,5 +1,7 @@
 # Three.js Lab — Offline 3D Playground & Mini-Games
 
+**Play Live:** [https://ludaman.github.io/threeJSFun/](https://ludaman.github.io/threeJSFun/)
+
 A zero-CDN, zero-bundler, offline-first Three.js playground and mini-game lab built for both desktop and mobile browsers (and ready for **GitHub Pages**).
 
 ## Live Features
