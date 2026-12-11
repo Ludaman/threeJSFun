@@ -89,7 +89,8 @@ export function createTowerSim(scene, camera) {
 
     const size = settings.arenaMeters;
     const half = size / 2;
-    const divisions = 16; // each grid square = size / 16 (100 m at 1 mile)
+    const cellTarget = size >= 400 ? 100 : 50;
+    const divisions = Math.max(4, Math.round(size / cellTarget));
 
     const floor = new THREE.Mesh(
       new THREE.BoxGeometry(size, 4, size),
@@ -101,6 +102,20 @@ export function createTowerSim(scene, camera) {
     const grid = new THREE.GridHelper(size, divisions, 0x38bdf8, 0x1e293b);
     grid.position.y = 0.15;
     arenaGroup.add(grid);
+
+    // Glowing perimeter border so base boundaries are always obvious when resizing/zooming
+    const borderGeom = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-half, 0.4, -half),
+      new THREE.Vector3(half, 0.4, -half),
+      new THREE.Vector3(half, 0.4, half),
+      new THREE.Vector3(-half, 0.4, half),
+      new THREE.Vector3(-half, 0.4, -half)
+    ]);
+    const borderLine = new THREE.Line(
+      borderGeom,
+      new THREE.LineBasicMaterial({ color: 0x38bdf8 })
+    );
+    arenaGroup.add(borderLine);
 
     // 3D Scale Ruler bar (200 m bar along front-left edge, or half-map if smaller)
     const rulerLen = Math.min(200, size * 0.5);
@@ -154,6 +169,8 @@ export function createTowerSim(scene, camera) {
   };
 
   function emitHud() {
+    const cellTarget = settings.arenaMeters >= 400 ? 100 : 50;
+    const divisions = Math.max(4, Math.round(settings.arenaMeters / cellTarget));
     onHudUpdate({
       running,
       towers: towers.length,
@@ -161,7 +178,7 @@ export function createTowerSim(scene, camera) {
       kills,
       breaches,
       arenaMeters: settings.arenaMeters,
-      cellMeters: Math.round(settings.arenaMeters / 16),
+      cellMeters: Math.round(settings.arenaMeters / divisions),
       rulerMeters: Math.round(Math.min(200, settings.arenaMeters * 0.5)),
       statusText
     });

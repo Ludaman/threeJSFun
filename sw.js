@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threejs-lab-v8';
+const CACHE_NAME = 'threejs-lab-v9';
 
 const ASSETS = [
   './',
@@ -64,9 +64,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // App shell (HTML/CSS/JS): network-first so updates show immediately, offline cache fallback
+  // App shell (HTML/CSS/JS): revalidate with server so GitHub Pages updates immediately, offline fallback
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request.url, { cache: 'no-cache' })
       .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();

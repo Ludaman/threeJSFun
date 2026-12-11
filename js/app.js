@@ -12,9 +12,9 @@ import {
   buildMaterial,
   createSwarmGroup,
   createCustomShaderMesh
-} from './scenes.js';
-import { createGameManager } from './games.js';
-import { createTowerSim } from './tower-sim.js';
+} from './scenes.js?v=1.0.9';
+import { createGameManager } from './games.js?v=1.0.9';
+import { createTowerSim } from './tower-sim.js?v=1.0.9';
 
 const canvas = document.getElementById('gl-canvas');
 const toastEl = document.getElementById('toast');
@@ -767,7 +767,8 @@ const speedInput = document.getElementById('ctrl-td-speed');
 const speedOut = document.getElementById('val-td-speed');
 speedInput.addEventListener('input', () => {
   const v = parseFloat(speedInput.value);
-  speedOut.textContent = `${v} m/s`;
+  const mph = Math.round(v * 2.23694);
+  speedOut.textContent = `${v} m/s (${mph} mph)`;
   towerSim.setSetting('enemySpeed', v);
 });
 
