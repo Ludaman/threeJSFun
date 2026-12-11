@@ -1,10 +1,11 @@
 import * as THREE from '../vendor/three/three.module.js';
 
 /**
- * Three compact, easy-to-read 3D mini-games demonstrating core Three.js game patterns:
+ * Four compact, easy-to-read 3D mini-games demonstrating core Three.js game patterns:
  * 1. "runner": 3-lane endless dodger (chase camera, Group banking, FogExp2, Box3 collision)
  * 2. "blaster": Raycaster target shooter (tap/click 3D picking + particle burst)
  * 3. "marble": Roll-a-ball platform collector (world-axis rolling, shadows, camera follow)
+ * 4. "walker": Jointed 3D character walker (hierarchical limb pivots + opposite-phase walk cycle)
  */
 export function createGameManager(scene, camera) {
   const root = new THREE.Group();
@@ -15,9 +16,9 @@ export function createGameManager(scene, camera) {
   const raycaster = new THREE.Raycaster();
   const pointerNDC = new THREE.Vector2();
 
-  let activeGame = 'runner'; // 'runner' | 'blaster' | 'marble'
+  let activeGame = 'runner'; // 'runner' | 'blaster' | 'marble' | 'walker'
   let score = 0;
-  let best = { runner: 0, blaster: 0, marble: 0 };
+  let best = { runner: 0, blaster: 0, marble: 0, walker: 0 };
   let gameOver = false;
   let statusText = 'Dodge red blocks, grab gold rings!';
   let onHudUpdate = () => {};
@@ -458,6 +459,244 @@ export function createGameManager(scene, camera) {
     };
   }
 
+  // =========================================================
+  // GAME 4: ROBO WALK (Jointed Humanoid Walk Cycle)
+  // =========================================================
+  let walker = null;
+  function buildWalkerRig() {
+    const guy = new THREE.Group();
+
+    const suitMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35, metalness: 0.25 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.3 });
+    const bootMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.4, metalness: 0.2 });
+    const visorMat = new THREE.MeshStandardMaterial({
+      color: 0x67e8f9,
+      emissive: 0x22d3ee,
+      emissiveIntensity: 0.75,
+      roughness: 0.15
+    });
+
+    const hipsGroup = new THREE.Group();
+    hipsGroup.position.y = 0.68;
+    guy.add(hipsGroup);
+
+    const torsoGroup = new THREE.Group();
+    hipsGroup.add(torsoGroup);
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.5, 0.24), suitMat);
+    torso.position.y = 0.25;
+    torso.castShadow = true;
+    torsoGroup.add(torso);
+
+    const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.32, 0.14), trimMat);
+    backpack.position.set(0, 0.26, -0.17);
+    backpack.castShadow = true;
+    torsoGroup.add(backpack);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.28, 0.3), suitMat);
+    head.position.y = 0.67;
+    head.castShadow = true;
+    torsoGroup.add(head);
+
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.05), visorMat);
+    visor.position.set(0, 0.68, 0.15);
+    torsoGroup.add(visor);
+
+    function makeArm(sideX) {
+      const shoulder = new THREE.Group();
+      shoulder.position.set(sideX * 0.28, 0.46, 0);
+      torsoGroup.add(shoulder);
+
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.24, 0.12), trimMat);
+      upper.position.y = -0.12;
+      upper.castShadow = true;
+      shoulder.add(upper);
+
+      const elbow = new THREE.Group();
+      elbow.position.y = -0.24;
+      shoulder.add(elbow);
+
+      const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.22, 0.11), suitMat);
+      forearm.position.y = -0.11;
+      forearm.castShadow = true;
+      elbow.add(forearm);
+
+      return { shoulder, elbow };
+    }
+
+    function makeLeg(sideX) {
+      const hip = new THREE.Group();
+      hip.position.set(sideX * 0.12, 0, 0);
+      hipsGroup.add(hip);
+
+      const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.34, 0.14), trimMat);
+      thigh.position.y = -0.17;
+      thigh.castShadow = true;
+      hip.add(thigh);
+
+      const knee = new THREE.Group();
+      knee.position.y = -0.34;
+      hip.add(knee);
+
+      const shin = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.28, 0.13), suitMat);
+      shin.position.y = -0.14;
+      shin.castShadow = true;
+      knee.add(shin);
+
+      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.08, 0.22), bootMat);
+      boot.position.set(0, -0.3, 0.04);
+      boot.castShadow = true;
+      knee.add(boot);
+
+      return { hip, knee };
+    }
+
+    const leftArm = makeArm(1);
+    const rightArm = makeArm(-1);
+    const leftLeg = makeLeg(1);
+    const rightLeg = makeLeg(-1);
+
+    return { guy, hipsGroup, torsoGroup, leftArm, rightArm, leftLeg, rightLeg };
+  }
+
+  function initWalker() {
+    const arenaHalf = 4.6;
+    const arena = new THREE.Mesh(
+      new THREE.BoxGeometry(arenaHalf * 2, 0.4, arenaHalf * 2),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72, metalness: 0.2 })
+    );
+    arena.position.y = -0.7;
+    arena.receiveShadow = true;
+    root.add(arena);
+
+    const grid = new THREE.GridHelper(arenaHalf * 2, 12, 0x38bdf8, 0x334155);
+    grid.position.y = -0.49;
+    root.add(grid);
+
+    const rig = buildWalkerRig();
+    rig.guy.position.set(0, -0.5, 0);
+    root.add(rig.guy);
+
+    const gemGeom = new THREE.OctahedronGeometry(0.32, 0);
+    const gemMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.45,
+      metalness: 0.55,
+      roughness: 0.2
+    });
+    const gem = new THREE.Mesh(gemGeom, gemMat);
+    gem.castShadow = true;
+    root.add(gem);
+
+    function placeGem() {
+      gem.position.set(
+        (Math.random() - 0.5) * (arenaHalf * 1.6),
+        0.15,
+        (Math.random() - 0.5) * (arenaHalf * 1.6)
+      );
+    }
+    placeGem();
+
+    let walkPhase = 0;
+    let moveBlend = 0;
+    let fallVel = 0;
+    let facingAngle = 0;
+    const desiredCam = new THREE.Vector3();
+
+    camera.position.set(0, 4.6, 6.4);
+    camera.lookAt(0, 0.2, 0);
+    statusText = 'Walk with WASD / Arrows / D-pad • Watch arms, legs & knees!';
+
+    walker = {
+      update(dt) {
+        if (gameOver) return;
+
+        let mx = 0;
+        let mz = 0;
+        if (input.left) mx -= 1;
+        if (input.right) mx += 1;
+        if (input.up) mz -= 1;
+        if (input.down) mz += 1;
+
+        const mag = Math.hypot(mx, mz);
+        const moving = mag > 0;
+        if (moving) {
+          mx /= mag;
+          mz /= mag;
+          const speed = 3.6;
+          rig.guy.position.x += mx * speed * dt;
+          rig.guy.position.z += mz * speed * dt;
+
+          // Smooth shortest-angle turn toward movement direction
+          const targetAngle = Math.atan2(mx, mz);
+          let diff = targetAngle - facingAngle;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          facingAngle += diff * Math.min(1, dt * 12);
+          rig.guy.rotation.y = facingAngle;
+
+          walkPhase += dt * 10.5;
+        }
+
+        // Smoothly blend between idle (0) and full stride (1)
+        moveBlend += ((moving ? 1 : 0) - moveBlend) * Math.min(1, dt * 10);
+
+        const stride = Math.sin(walkPhase);
+        rig.leftLeg.hip.rotation.x = -stride * 0.65 * moveBlend;
+        rig.rightLeg.hip.rotation.x = stride * 0.65 * moveBlend;
+        rig.leftLeg.knee.rotation.x = Math.max(0, Math.cos(walkPhase)) * 0.78 * moveBlend;
+        rig.rightLeg.knee.rotation.x = Math.max(0, -Math.cos(walkPhase)) * 0.78 * moveBlend;
+
+        // Arms swing in opposite phase to legs
+        rig.leftArm.shoulder.rotation.x = stride * 0.55 * moveBlend;
+        rig.rightArm.shoulder.rotation.x = -stride * 0.55 * moveBlend;
+        rig.leftArm.elbow.rotation.x = -(0.18 + Math.max(0, -stride) * 0.45) * moveBlend;
+        rig.rightArm.elbow.rotation.x = -(0.18 + Math.max(0, stride) * 0.45) * moveBlend;
+
+        // Vertical hip bob (2 per full stride) + subtle torso twist + idle breath
+        rig.hipsGroup.position.y = 0.68 + Math.abs(stride) * 0.055 * moveBlend;
+        rig.torsoGroup.rotation.y = -stride * 0.12 * moveBlend;
+        rig.torsoGroup.rotation.x = 0.08 * moveBlend;
+        rig.torsoGroup.position.y = Math.sin(performance.now() * 0.003) * 0.015 * (1 - moveBlend);
+
+        gem.rotation.y += dt * 2.5;
+        gem.position.y = 0.15 + Math.sin(performance.now() * 0.005) * 0.12;
+
+        // Collect crystal
+        const distGem = Math.hypot(
+          rig.guy.position.x - gem.position.x,
+          rig.guy.position.z - gem.position.z
+        );
+        if (distGem < 0.9) {
+          score += 10;
+          spawnBurst(gem.position, 0xfbbf24);
+          placeGem();
+          statusText = '+10 Crystal! Keep walking!';
+          emitHud();
+        }
+
+        // Edge fall check
+        if (
+          Math.abs(rig.guy.position.x) > arenaHalf + 0.25 ||
+          Math.abs(rig.guy.position.z) > arenaHalf + 0.25
+        ) {
+          fallVel -= 18 * dt;
+          rig.guy.position.y += fallVel * dt;
+          if (rig.guy.position.y < -3.5) {
+            gameOver = true;
+            statusText = 'Walked off the platform! Hit Restart to try again.';
+            emitHud();
+          }
+        }
+
+        desiredCam.set(rig.guy.position.x * 0.65, 4.6, rig.guy.position.z * 0.65 + 6.4);
+        camera.position.lerp(desiredCam, Math.min(1, dt * 5));
+        camera.lookAt(rig.guy.position.x * 0.5, 0.2, rig.guy.position.z * 0.5);
+      }
+    };
+  }
+
   function startGame(kind) {
     activeGame = kind;
     score = 0;
@@ -465,11 +704,13 @@ export function createGameManager(scene, camera) {
     runner = null;
     blaster = null;
     marble = null;
+    walker = null;
     clearRoot();
 
     if (kind === 'runner') initRunner();
     else if (kind === 'blaster') initBlaster();
-    else initMarble();
+    else if (kind === 'marble') initMarble();
+    else initWalker();
 
     emitHud();
   }
@@ -517,6 +758,7 @@ export function createGameManager(scene, camera) {
       if (activeGame === 'runner' && runner) runner.update(dt);
       else if (activeGame === 'blaster' && blaster) blaster.update(dt);
       else if (activeGame === 'marble' && marble) marble.update(dt);
+      else if (activeGame === 'walker' && walker) walker.update(dt);
     }
   };
 }

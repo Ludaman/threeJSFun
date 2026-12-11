@@ -24,10 +24,11 @@ A zero-CDN, zero-bundler, offline-first Three.js playground and mini-game lab bu
 - Custom `ShaderMaterial` with GPU vertex displacement and Fresnel rim glow (`Plasma Core`, `Ripple Orb`, and `Cyber Grid`).
 
 ### 5. Mini-Games
-Three playable, self-contained 3D mini-games in [`js/games.js`](js/games.js) showing common Three.js game patterns:
+Four playable, self-contained 3D mini-games in [`js/games.js`](js/games.js) showing common Three.js game patterns:
 - **Star Runner:** 3-lane endless dodger using `THREE.Group` banking, `FogExp2`, scrolling `GridHelper`, and `Box3` collision.
 - **Orb Blaster:** 3D target shooter using `Raycaster` tap/click picking and `THREE.Points` burst particles.
 - **Marble Tilt:** Roll-a-ball collector using `rotateOnWorldAxis`, real-time shadows, and `camera.position.lerp` follow.
+- **Robo Walk:** Jointed 3D character walker using hierarchical limb pivot `Group`s (`hips → thigh → knee → shin`, `shoulder → elbow`) and a procedural opposite-phase walk cycle.
 
 ---
 

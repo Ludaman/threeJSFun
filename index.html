@@ -8,7 +8,7 @@
   <title>Three.js Lab — Offline 3D Playground</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=1.0.4" />
+  <link rel="stylesheet" href="styles.css?v=1.0.5" />
 </head>
 <body>
   <div id="viewport-wrap">
@@ -238,10 +238,11 @@
 
         <div class="control-group">
           <div class="control-label">Pick a 3D Example Game</div>
-          <div class="chip-grid cols-3" id="game-chips">
+          <div class="chip-grid" id="game-chips">
             <button class="chip active" type="button" data-game="runner">Star Runner</button>
             <button class="chip" type="button" data-game="blaster">Orb Blaster</button>
             <button class="chip" type="button" data-game="marble">Marble Tilt</button>
+            <button class="chip" type="button" data-game="walker">Robo Walk</button>
           </div>
         </div>
 
@@ -315,6 +316,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=1.0.4"></script>
+  <script type="module" src="js/app.js?v=1.0.5"></script>
 </body>
 </html>
