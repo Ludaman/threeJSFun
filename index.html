@@ -8,7 +8,7 @@
   <title>Three.js Lab — Offline 3D Playground</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=1.0.9" />
+  <link rel="stylesheet" href="styles.css?v=1.0.10" />
 </head>
 <body>
   <div id="viewport-wrap">
@@ -269,7 +269,15 @@
           Press D (Defender) or A (Attacker) at mouse, or drag &amp; drop!
         </p>
 
-        <div class="control-group">
+        <div class="inspector-bar" id="td-inspector-bar">
+          <span id="td-inspector-label">New Unit Defaults</span>
+          <div class="inspector-btns" id="td-inspector-btns" hidden>
+            <button id="btn-td-deselect" class="mini-btn" type="button">Done</button>
+            <button id="btn-td-delete" class="mini-btn danger" type="button">Remove</button>
+          </div>
+        </div>
+
+        <div class="control-group" id="td-group-weapon">
           <div class="control-label">Tower Weapon Type</div>
           <div class="chip-grid cols-3" id="td-weapon-chips">
             <button class="chip active" type="button" data-weapon="laser">Laser</button>
@@ -306,17 +314,17 @@
           <input id="ctrl-td-scale" type="range" min="200" max="1600" step="200" value="1600" />
         </div>
 
-        <div class="control-group">
+        <div class="control-group" id="td-group-rate">
           <div class="control-label"><span>Tower Fire Rate (shots/s)</span><span class="val" id="val-td-rate">1.5</span></div>
           <input id="ctrl-td-rate" type="range" min="0.2" max="5" step="0.1" value="1.5" />
         </div>
 
-        <div class="control-group">
+        <div class="control-group" id="td-group-speed">
           <div class="control-label"><span>Flyer Speed</span><span class="val" id="val-td-speed">45 m/s (101 mph)</span></div>
           <input id="ctrl-td-speed" type="range" min="10" max="150" step="5" value="45" />
         </div>
 
-        <div class="control-group">
+        <div class="control-group" id="td-group-range">
           <div class="control-label"><span>Sensor Range</span><span class="val" id="val-td-range">180 m (~590 ft)</span></div>
           <input id="ctrl-td-range" type="range" min="30" max="400" step="10" value="180" />
         </div>
@@ -382,6 +390,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=1.0.9"></script>
+  <script type="module" src="js/app.js?v=1.0.10"></script>
 </body>
 </html>

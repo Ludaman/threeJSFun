@@ -3,9 +3,9 @@ import * as THREE from '../vendor/three/three.module.js';
 /**
  * 3D Tower Defense & Sensor Sandbox (1 unit = 1 meter ≈ 3.3 ft):
  * - Base arena scales up to 1,600 m (1 mile wide) with ~1 m (3 ft) defenders & attackers
- * - Adaptive visual scaling keeps units readable from orbit while shrinking to true ~3 ft up close
- * - Drag & drop or press D (Defender) / A (Attacker) at mouse cursor
- * - Mix weapon types: Laser (1-hit beam), Cone (AoE 3D cone sweep), Scattergun (5-pellet spread)
+ * - Per-unit stats: every Defender has its own weapon, fireRate, sensorRange; every Attacker has its own speed
+ * - Click/tap any existing unit to select & edit it, or drag it around the 3D arena
+ * - Press D (Defender) / A (Attacker) at mouse cursor or drag from palette using current defaults
  */
 export function createTowerSim(scene, camera) {
   const root = new THREE.Group();
@@ -20,18 +20,23 @@ export function createTowerSim(scene, camera) {
   const flightPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -FLIGHT_ALT);
   const hitPoint = new THREE.Vector3();
 
-  const settings = {
-    fireRate: 1.5, // shots per second
-    enemySpeed: 45, // meters per second
-    sensorRange: 180, // meters
-    arenaMeters: 1600, // 200 m .. 1600 m (~1 mile)
-    weaponType: 'laser' // 'laser' | 'cone' | 'scatter'
+  // Defaults used when spawning NEW units
+  const defaults = {
+    fireRate: 1.5,
+    enemySpeed: 45,
+    sensorRange: 180,
+    arenaMeters: 1600,
+    weaponType: 'laser'
   };
 
   let running = false;
   let kills = 0;
   let breaches = 0;
-  let statusText = 'Press D (Defender) or A (Attacker) at mouse, or drag & drop! Scroll/pinch to zoom.';
+  let nextTowerId = 1;
+  let nextFlyerId = 1;
+  let selectedUnit = null; // { kind: 'tower' | 'flyer', unit }
+  let draggingExisting = false;
+  let statusText = 'Click/drag any unit to move or edit it. Press D/A at mouse to spawn!';
   let onHudUpdate = () => {};
 
   const towers = [];
@@ -41,12 +46,18 @@ export function createTowerSim(scene, camera) {
   const pellets = [];
   const bursts = [];
 
+  const WEAPON_STYLE = {
+    laser: { color: 0x38bdf8, label: 'Laser' },
+    cone: { color: 0xfbbf24, label: 'Cone' },
+    scatter: { color: 0xc084fc, label: 'Scatter' }
+  };
+
   function getHalf() {
-    return settings.arenaMeters / 2;
+    return defaults.arenaMeters / 2;
   }
 
   function getObjectivePos() {
-    const offset = Math.min(140, settings.arenaMeters * 0.1);
+    const offset = Math.min(140, defaults.arenaMeters * 0.1);
     return new THREE.Vector3(0, 12, -getHalf() + offset);
   }
 
@@ -79,6 +90,15 @@ export function createTowerSim(scene, camera) {
   objGroup.add(objPad, objCore, objRing);
   root.add(objGroup);
 
+  // Selection highlight ring
+  const selectionRing = new THREE.Mesh(
+    new THREE.RingGeometry(1.4, 1.85, 28),
+    new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
+  );
+  selectionRing.rotation.x = -Math.PI / 2;
+  selectionRing.visible = false;
+  root.add(selectionRing);
+
   function rebuildArenaMesh() {
     while (arenaGroup.children.length > 0) {
       const ch = arenaGroup.children[0];
@@ -87,7 +107,7 @@ export function createTowerSim(scene, camera) {
       if (ch.material) ch.material.dispose();
     }
 
-    const size = settings.arenaMeters;
+    const size = defaults.arenaMeters;
     const half = size / 2;
     const cellTarget = size >= 400 ? 100 : 50;
     const divisions = Math.max(4, Math.round(size / cellTarget));
@@ -103,7 +123,6 @@ export function createTowerSim(scene, camera) {
     grid.position.y = 0.15;
     arenaGroup.add(grid);
 
-    // Glowing perimeter border so base boundaries are always obvious when resizing/zooming
     const borderGeom = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(-half, 0.4, -half),
       new THREE.Vector3(half, 0.4, -half),
@@ -111,13 +130,8 @@ export function createTowerSim(scene, camera) {
       new THREE.Vector3(-half, 0.4, half),
       new THREE.Vector3(-half, 0.4, -half)
     ]);
-    const borderLine = new THREE.Line(
-      borderGeom,
-      new THREE.LineBasicMaterial({ color: 0x38bdf8 })
-    );
-    arenaGroup.add(borderLine);
+    arenaGroup.add(new THREE.Line(borderGeom, new THREE.LineBasicMaterial({ color: 0x38bdf8 })));
 
-    // 3D Scale Ruler bar (200 m bar along front-left edge, or half-map if smaller)
     const rulerLen = Math.min(200, size * 0.5);
     const rulerMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
     const bar = new THREE.Mesh(new THREE.BoxGeometry(rulerLen, 0.8, 2.2), rulerMat);
@@ -135,7 +149,7 @@ export function createTowerSim(scene, camera) {
   }
   rebuildArenaMesh();
 
-  // Ghost previews for drag-and-drop
+  // Ghost previews for palette drag-and-drop
   const towerGhost = new THREE.Group();
   const ghostBase = new THREE.Mesh(
     new THREE.CylinderGeometry(0.45, 0.55, 1.2, 16),
@@ -162,24 +176,53 @@ export function createTowerSim(scene, camera) {
 
   let objFlash = 0;
 
-  const WEAPON_STYLE = {
-    laser: { color: 0x38bdf8, label: 'Laser' },
-    cone: { color: 0xfbbf24, label: 'Cone' },
-    scatter: { color: 0xc084fc, label: 'Scatter' }
-  };
+  function getActiveInspectorState() {
+    if (selectedUnit && selectedUnit.kind === 'tower') {
+      const t = selectedUnit.unit;
+      const style = WEAPON_STYLE[t.weaponType] || WEAPON_STYLE.laser;
+      return {
+        mode: 'tower',
+        label: `Editing ${style.label} Defender #${t.id}`,
+        weaponType: t.weaponType,
+        fireRate: t.fireRate,
+        sensorRange: t.sensorRange,
+        enemySpeed: defaults.enemySpeed
+      };
+    }
+    if (selectedUnit && selectedUnit.kind === 'flyer') {
+      const f = selectedUnit.unit;
+      return {
+        mode: 'flyer',
+        label: `Editing Attacker #${f.id}`,
+        weaponType: defaults.weaponType,
+        fireRate: defaults.fireRate,
+        sensorRange: defaults.sensorRange,
+        enemySpeed: f.speed
+      };
+    }
+    return {
+      mode: 'defaults',
+      label: 'New Unit Defaults (click a unit to edit it)',
+      weaponType: defaults.weaponType,
+      fireRate: defaults.fireRate,
+      sensorRange: defaults.sensorRange,
+      enemySpeed: defaults.enemySpeed
+    };
+  }
 
   function emitHud() {
-    const cellTarget = settings.arenaMeters >= 400 ? 100 : 50;
-    const divisions = Math.max(4, Math.round(settings.arenaMeters / cellTarget));
+    const cellTarget = defaults.arenaMeters >= 400 ? 100 : 50;
+    const divisions = Math.max(4, Math.round(defaults.arenaMeters / cellTarget));
     onHudUpdate({
       running,
       towers: towers.length,
       flyers: flyers.length,
       kills,
       breaches,
-      arenaMeters: settings.arenaMeters,
-      cellMeters: Math.round(settings.arenaMeters / divisions),
-      rulerMeters: Math.round(Math.min(200, settings.arenaMeters * 0.5)),
+      arenaMeters: defaults.arenaMeters,
+      cellMeters: Math.round(defaults.arenaMeters / divisions),
+      rulerMeters: Math.round(Math.min(200, defaults.arenaMeters * 0.5)),
+      inspector: getActiveInspectorState(),
       statusText
     });
   }
@@ -191,22 +234,16 @@ export function createTowerSim(scene, camera) {
     return pos;
   }
 
-  function createTower(x, z, weaponType = settings.weaponType) {
-    const style = WEAPON_STYLE[weaponType] || WEAPON_STYLE.laser;
-    const group = new THREE.Group();
-    group.position.set(x, 0, z);
+  function populateTowerHead(t) {
+    while (t.head.children.length > 0) {
+      const ch = t.head.children[0];
+      t.head.remove(ch);
+      if (ch.geometry) ch.geometry.dispose();
+      if (ch.material) ch.material.dispose();
+    }
 
-    // Physical ~1m (~3.3ft) unit mesh group that scales cleanly with camera distance when zoomed far out
-    const unitVisual = new THREE.Group();
-
-    const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.36, 0.48, 0.65, 16),
-      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.35 })
-    );
-    base.position.y = 0.325;
-
-    const head = new THREE.Group();
-    head.position.y = 0.76;
+    const style = WEAPON_STYLE[t.weaponType] || WEAPON_STYLE.laser;
+    t.baseColor = style.color;
 
     const turret = new THREE.Mesh(
       new THREE.BoxGeometry(0.5, 0.32, 0.56),
@@ -218,23 +255,23 @@ export function createTowerSim(scene, camera) {
         roughness: 0.25
       })
     );
-    head.add(turret);
+    t.head.add(turret);
 
-    if (weaponType === 'cone') {
+    if (t.weaponType === 'cone') {
       const dish = new THREE.Mesh(
         new THREE.ConeGeometry(0.28, 0.42, 14, 1, true),
         new THREE.MeshStandardMaterial({ color: 0xfef08a, side: THREE.DoubleSide, metalness: 0.6, roughness: 0.2 })
       );
       dish.rotation.x = -Math.PI / 2;
       dish.position.set(0, 0.02, 0.42);
-      head.add(dish);
-    } else if (weaponType === 'scatter') {
+      t.head.add(dish);
+    } else if (t.weaponType === 'scatter') {
       const barrelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.2 });
       for (const sx of [-0.13, 0.13]) {
         const b = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.52, 10), barrelMat);
         b.rotation.x = Math.PI / 2;
         b.position.set(sx, 0.02, 0.38);
-        head.add(b);
+        t.head.add(b);
       }
     } else {
       const barrel = new THREE.Mesh(
@@ -243,12 +280,42 @@ export function createTowerSim(scene, camera) {
       );
       barrel.rotation.x = Math.PI / 2;
       barrel.position.set(0, 0.02, 0.4);
-      head.add(barrel);
+      t.head.add(barrel);
     }
 
-    unitVisual.add(base, head);
+    t.domeMat.color.setHex(style.color);
+    t.ringMat.color.setHex(style.color);
+  }
 
-    // Sensor dome & ground range ring (true scale in meters)
+  function createTower(x, z, opts = {}) {
+    const weaponType = opts.weaponType ?? defaults.weaponType;
+    const fireRate = opts.fireRate ?? defaults.fireRate;
+    const sensorRange = opts.sensorRange ?? defaults.sensorRange;
+    const style = WEAPON_STYLE[weaponType] || WEAPON_STYLE.laser;
+
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+
+    const unitVisual = new THREE.Group();
+
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.36, 0.48, 0.65, 16),
+      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.35 })
+    );
+    base.position.y = 0.325;
+
+    const head = new THREE.Group();
+    head.position.y = 0.76;
+
+    // Generous invisible hit cylinder so unit is easy to grab/click at any zoom
+    const hitProxy = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.15, 1.15, 2.2, 10),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    hitProxy.position.y = 1.0;
+
+    unitVisual.add(base, head, hitProxy);
+
     const domeMat = new THREE.MeshBasicMaterial({
       color: style.color,
       transparent: true,
@@ -259,7 +326,7 @@ export function createTowerSim(scene, camera) {
       new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
       domeMat
     );
-    dome.scale.setScalar(settings.sensorRange);
+    dome.scale.setScalar(sensorRange);
 
     const ringMat = new THREE.MeshBasicMaterial({
       color: style.color,
@@ -270,32 +337,41 @@ export function createTowerSim(scene, camera) {
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.985, 1.0, 56), ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.35;
-    ring.scale.setScalar(settings.sensorRange);
+    ring.scale.setScalar(sensorRange);
 
     group.add(unitVisual, dome, ring);
     root.add(group);
 
-    towers.push({
+    const tower = {
+      id: nextTowerId++,
       group,
       unitVisual,
       head,
+      hitProxy,
       dome,
       ring,
       domeMat,
       ringMat,
       weaponType,
+      fireRate,
+      sensorRange,
       baseColor: style.color,
       cooldown: 0
-    });
+    };
+    hitProxy.userData.simUnit = { kind: 'tower', unit: tower };
+    populateTowerHead(tower);
+
+    towers.push(tower);
     emitHud();
+    return tower;
   }
 
-  function createFlyer(x, z) {
+  function createFlyer(x, z, opts = {}) {
+    const speed = opts.speed ?? defaults.enemySpeed;
     const objPos = getObjectivePos();
     const group = new THREE.Group();
     group.position.set(x, FLIGHT_ALT, z);
 
-    // Physical ~1m (~3.3ft) aircraft model
     const unitVisual = new THREE.Group();
 
     const hull = new THREE.Mesh(
@@ -320,9 +396,14 @@ export function createTowerSim(scene, camera) {
         roughness: 0.3
       })
     );
-    unitVisual.add(hull, wing);
 
-    // Vertical altitude tether + ground marker so 3D position over the mile-wide grid is clear
+    const hitProxy = new THREE.Mesh(
+      new THREE.SphereGeometry(1.3, 10, 8),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+
+    unitVisual.add(hull, wing, hitProxy);
+
     const dropGeom = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(0, 0, 0),
       new THREE.Vector3(0, -FLIGHT_ALT + 0.35, 0)
@@ -343,8 +424,20 @@ export function createTowerSim(scene, camera) {
     group.lookAt(objPos.x, FLIGHT_ALT, objPos.z);
     root.add(group);
 
-    flyers.push({ group, unitVisual, groundMarker, phase: Math.random() * Math.PI * 2 });
+    const flyer = {
+      id: nextFlyerId++,
+      group,
+      unitVisual,
+      groundMarker,
+      hitProxy,
+      speed,
+      phase: Math.random() * Math.PI * 2
+    };
+    hitProxy.userData.simUnit = { kind: 'flyer', unit: flyer };
+
+    flyers.push(flyer);
     emitHud();
+    return flyer;
   }
 
   function spawnLaser(fromPos, toPos) {
@@ -374,14 +467,14 @@ export function createTowerSim(scene, camera) {
     cones.push({ mesh, life: 0.24 });
   }
 
-  function spawnScatterPellets(origin, dir) {
-    const pelletScale = Math.max(0.45, settings.sensorRange * 0.008);
+  function spawnScatterPellets(origin, dir, range) {
+    const pelletScale = Math.max(0.45, range * 0.008);
     const pelletGeom = new THREE.SphereGeometry(pelletScale, 8, 8);
     const up = new THREE.Vector3(0, 1, 0);
     const right = new THREE.Vector3().crossVectors(dir, up).normalize();
     if (right.lengthSq() < 0.001) right.set(1, 0, 0);
     const localUp = new THREE.Vector3().crossVectors(right, dir).normalize();
-    const speed = Math.max(120, settings.sensorRange * 1.7);
+    const speed = Math.max(120, range * 1.7);
 
     for (let i = 0; i < 5; i++) {
       const spreadYaw = (i - 2) * 0.12 + (Math.random() - 0.5) * 0.04;
@@ -399,7 +492,8 @@ export function createTowerSim(scene, camera) {
       pellets.push({
         mesh,
         vel: velDir.multiplyScalar(speed),
-        life: 1.2
+        life: 1.2,
+        hitRadius: Math.max(5, range * 0.045)
       });
     }
   }
@@ -409,7 +503,7 @@ export function createTowerSim(scene, camera) {
     const geom = new THREE.BufferGeometry();
     const positions = new Float32Array(count * 3);
     const velocities = [];
-    const spread = Math.max(6, settings.arenaMeters * 0.02);
+    const spread = Math.max(6, defaults.arenaMeters * 0.02);
     for (let i = 0; i < count; i++) {
       positions[i * 3] = pos.x;
       positions[i * 3 + 1] = pos.y;
@@ -425,7 +519,7 @@ export function createTowerSim(scene, camera) {
     geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const mat = new THREE.PointsMaterial({
       color: colorHex,
-      size: Math.max(1.5, settings.arenaMeters * 0.004),
+      size: Math.max(1.5, defaults.arenaMeters * 0.004),
       transparent: true,
       opacity: 1
     });
@@ -476,6 +570,10 @@ export function createTowerSim(scene, camera) {
     running = false;
     kills = 0;
     breaches = 0;
+    selectedUnit = null;
+    draggingExisting = false;
+    nextTowerId = 1;
+    nextFlyerId = 1;
     while (towers.length) disposeGroup(towers.pop().group);
     while (flyers.length) disposeGroup(flyers.pop().group);
     clearProjectiles();
@@ -486,25 +584,17 @@ export function createTowerSim(scene, camera) {
   function loadSampleSetup() {
     clearAllUnits();
     const objPos = getObjectivePos();
-    const span = Math.min(340, settings.arenaMeters * 0.35);
-    createTower(-span * 0.45, objPos.z + span * 0.55, 'laser');
-    createTower(span * 0.45, objPos.z + span * 0.45, 'cone');
-    createTower(0, objPos.z + span * 0.95, 'scatter');
+    const span = Math.min(340, defaults.arenaMeters * 0.35);
+    createTower(-span * 0.45, objPos.z + span * 0.55, { weaponType: 'laser', fireRate: 2.2, sensorRange: 210 });
+    createTower(span * 0.45, objPos.z + span * 0.45, { weaponType: 'cone', fireRate: 1.0, sensorRange: 170 });
+    createTower(0, objPos.z + span * 0.95, { weaponType: 'scatter', fireRate: 1.6, sensorRange: 190 });
 
-    createFlyer(-span * 0.65, objPos.z + span * 1.65);
-    createFlyer(0, objPos.z + span * 1.8);
-    createFlyer(span * 0.65, objPos.z + span * 1.6);
+    createFlyer(-span * 0.65, objPos.z + span * 1.65, { speed: 60 });
+    createFlyer(0, objPos.z + span * 1.8, { speed: 40 });
+    createFlyer(span * 0.65, objPos.z + span * 1.6, { speed: 75 });
 
-    statusText = '1-mile base ready! Scroll/pinch to zoom from 3ft close-up to full base.';
+    statusText = 'Click/drag any unit to move or customize its stats! Press Play when ready.';
     emitHud();
-  }
-
-  function updateSensorVisuals() {
-    for (const t of towers) {
-      t.dome.scale.setScalar(settings.sensorRange);
-      t.ring.scale.setScalar(settings.sensorRange);
-    }
-    towerGhost.children[1].scale.setScalar(settings.sensorRange);
   }
 
   function projectToPlane(clientX, clientY, rect, plane) {
@@ -518,6 +608,10 @@ export function createTowerSim(scene, camera) {
 
   function killFlyerAt(idx, burstColor) {
     const f = flyers[idx];
+    if (selectedUnit && selectedUnit.kind === 'flyer' && selectedUnit.unit === f) {
+      selectedUnit = null;
+      draggingExisting = false;
+    }
     spawnBurst(f.group.position, burstColor);
     disposeGroup(f.group);
     flyers.splice(idx, 1);
@@ -527,7 +621,7 @@ export function createTowerSim(scene, camera) {
   return {
     getDefaultCameraView() {
       const objPos = getObjectivePos();
-      const viewDist = Math.min(720, Math.max(160, settings.arenaMeters * 0.42));
+      const viewDist = Math.min(720, Math.max(160, defaults.arenaMeters * 0.42));
       return {
         pos: new THREE.Vector3(0, viewDist * 0.65, objPos.z + viewDist * 1.35),
         target: new THREE.Vector3(0, 0, objPos.z + viewDist * 0.55)
@@ -543,6 +637,7 @@ export function createTowerSim(scene, camera) {
         }
       } else {
         running = false;
+        draggingExisting = false;
         towerGhost.visible = false;
         flyerGhost.visible = false;
       }
@@ -550,20 +645,128 @@ export function createTowerSim(scene, camera) {
     setHudListener(fn) {
       onHudUpdate = fn;
     },
+    clearSelection() {
+      if (selectedUnit) {
+        selectedUnit = null;
+        draggingExisting = false;
+        emitHud();
+      }
+    },
+    deleteSelected() {
+      if (!selectedUnit) return false;
+      if (selectedUnit.kind === 'tower') {
+        const idx = towers.indexOf(selectedUnit.unit);
+        if (idx !== -1) {
+          disposeGroup(towers[idx].group);
+          towers.splice(idx, 1);
+        }
+        statusText = 'Removed Defender.';
+      } else {
+        const idx = flyers.indexOf(selectedUnit.unit);
+        if (idx !== -1) {
+          disposeGroup(flyers[idx].group);
+          flyers.splice(idx, 1);
+        }
+        statusText = 'Removed Attacker.';
+      }
+      selectedUnit = null;
+      draggingExisting = false;
+      emitHud();
+      return true;
+    },
     setSetting(key, val) {
-      settings[key] = val;
-      if (key === 'sensorRange') updateSensorVisuals();
       if (key === 'arenaMeters') {
+        defaults.arenaMeters = val;
         rebuildArenaMesh();
         for (const t of towers) clampToArena(t.group.position);
         for (const f of flyers) clampToArena(f.group.position);
         emitHud();
+        return;
       }
+
+      // If a matching unit is selected, apply ONLY to that unit; otherwise update New Unit Defaults
+      if (selectedUnit && selectedUnit.kind === 'tower') {
+        const t = selectedUnit.unit;
+        if (key === 'weaponType') {
+          t.weaponType = val;
+          populateTowerHead(t);
+          emitHud();
+          return;
+        }
+        if (key === 'fireRate') {
+          t.fireRate = val;
+          emitHud();
+          return;
+        }
+        if (key === 'sensorRange') {
+          t.sensorRange = val;
+          t.dome.scale.setScalar(val);
+          t.ring.scale.setScalar(val);
+          emitHud();
+          return;
+        }
+      } else if (selectedUnit && selectedUnit.kind === 'flyer') {
+        if (key === 'enemySpeed') {
+          selectedUnit.unit.speed = val;
+          emitHud();
+          return;
+        }
+      }
+
+      defaults[key] = val;
       if (key === 'weaponType') {
         const style = WEAPON_STYLE[val] || WEAPON_STYLE.laser;
         ghostBase.material.color.setHex(style.color);
         ghostRing.material.color.setHex(style.color);
       }
+      if (key === 'sensorRange') {
+        ghostRing.scale.setScalar(val);
+      }
+      emitHud();
+    },
+    onPointerDown(clientX, clientY, rect) {
+      if (!root.visible) return false;
+      pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+
+      const pickables = [
+        ...towers.map((t) => t.hitProxy),
+        ...flyers.map((f) => f.hitProxy)
+      ];
+      const hits = raycaster.intersectObjects(pickables, false);
+      if (hits.length === 0) return false;
+
+      const simUnit = hits[0].object.userData.simUnit;
+      if (!simUnit) return false;
+
+      selectedUnit = simUnit;
+      draggingExisting = true;
+      statusText = simUnit.kind === 'tower'
+        ? `Dragging Defender #${simUnit.unit.id} — release to place, or tweak its sliders.`
+        : `Dragging Attacker #${simUnit.unit.id} — release to place, or tweak its speed.`;
+      emitHud();
+      return true;
+    },
+    isDraggingExisting() {
+      return draggingExisting;
+    },
+    dragExisting(clientX, clientY, rect) {
+      if (!draggingExisting || !selectedUnit) return;
+      const plane = selectedUnit.kind === 'tower' ? groundPlane : flightPlane;
+      const pos = projectToPlane(clientX, clientY, rect, plane);
+      if (!pos) return;
+      if (selectedUnit.kind === 'tower') {
+        selectedUnit.unit.group.position.set(pos.x, 0, pos.z);
+      } else {
+        const objPos = getObjectivePos();
+        const f = selectedUnit.unit;
+        f.group.position.set(pos.x, FLIGHT_ALT, pos.z);
+        f.group.lookAt(objPos.x, FLIGHT_ALT, objPos.z);
+      }
+    },
+    endDragExisting() {
+      draggingExisting = false;
     },
     togglePlay() {
       if (!running && flyers.length === 0) {
@@ -573,8 +776,8 @@ export function createTowerSim(scene, camera) {
       }
       running = !running;
       statusText = running
-        ? 'Wave active! Press D/A anytime to spawn defenders/attackers.'
-        : 'Paused. Press D/A or drag & drop to add units.';
+        ? 'Wave active! Drag units or press D/A anytime.'
+        : 'Paused. Drag units to reposition or click to edit stats.';
       emitHud();
     },
     resetSample() {
@@ -603,7 +806,7 @@ export function createTowerSim(scene, camera) {
         towerGhost.position.set(pos.x, 0, pos.z);
         ghostBase.scale.setScalar(visScale);
         ghostBase.position.y = 0.6 * visScale;
-        ghostRing.scale.setScalar(settings.sensorRange);
+        ghostRing.scale.setScalar(defaults.sensorRange);
         towerGhost.visible = true;
         flyerGhost.visible = false;
       } else {
@@ -626,12 +829,12 @@ export function createTowerSim(scene, camera) {
       const pos = projectToPlane(clientX, clientY, rect, plane);
       if (!pos) return false;
       if (kind === 'tower') {
-        const style = WEAPON_STYLE[settings.weaponType] || WEAPON_STYLE.laser;
-        createTower(pos.x, pos.z, settings.weaponType);
-        statusText = `Placed ${style.label} Defender (${towers.length} total)`;
+        const t = createTower(pos.x, pos.z);
+        const style = WEAPON_STYLE[t.weaponType] || WEAPON_STYLE.laser;
+        statusText = `Spawned ${style.label} Defender #${t.id} (${t.sensorRange}m, ${t.fireRate}/s)`;
       } else {
-        createFlyer(pos.x, pos.z);
-        statusText = `Placed Flying Attacker (${flyers.length} active)`;
+        const f = createFlyer(pos.x, pos.z);
+        statusText = `Spawned Attacker #${f.id} (${f.speed} m/s)`;
       }
       emitHud();
       return true;
@@ -662,6 +865,18 @@ export function createTowerSim(scene, camera) {
         f.groundMarker.scale.setScalar(s);
       }
 
+      // Selection ring tracking
+      if (selectedUnit) {
+        const u = selectedUnit.unit;
+        const pos = u.group.position;
+        const s = u.unitVisual.scale.x;
+        selectionRing.position.set(pos.x, selectedUnit.kind === 'tower' ? 0.45 : FLIGHT_ALT, pos.z);
+        selectionRing.scale.setScalar(s * 1.4);
+        selectionRing.visible = true;
+      } else {
+        selectionRing.visible = false;
+      }
+
       // Fade lasers & cone flashes
       for (let i = lasers.length - 1; i >= 0; i--) {
         const l = lasers[i];
@@ -690,7 +905,6 @@ export function createTowerSim(scene, camera) {
       }
 
       // Move scattergun pellets and check collisions
-      const hitRadius = Math.max(5, settings.sensorRange * 0.045);
       for (let i = pellets.length - 1; i >= 0; i--) {
         const p = pellets[i];
         p.life -= dt;
@@ -698,7 +912,7 @@ export function createTowerSim(scene, camera) {
 
         let hitFlyer = -1;
         for (let j = flyers.length - 1; j >= 0; j--) {
-          if (p.mesh.position.distanceTo(flyers[j].group.position) < hitRadius) {
+          if (p.mesh.position.distanceTo(flyers[j].group.position) < p.hitRadius) {
             hitFlyer = j;
             break;
           }
@@ -750,7 +964,7 @@ export function createTowerSim(scene, camera) {
         return;
       }
 
-      // Move flying enemies straight toward Objective
+      // Move flying enemies straight toward Objective using each flyer's own speed
       const toObj = new THREE.Vector3();
       for (let i = flyers.length - 1; i >= 0; i--) {
         const f = flyers[i];
@@ -759,6 +973,10 @@ export function createTowerSim(scene, camera) {
         if (dist < 18) {
           breaches++;
           objFlash = 1.0;
+          if (selectedUnit && selectedUnit.kind === 'flyer' && selectedUnit.unit === f) {
+            selectedUnit = null;
+            draggingExisting = false;
+          }
           spawnBurst(f.group.position, 0xf43f5e);
           disposeGroup(f.group);
           flyers.splice(i, 1);
@@ -767,13 +985,13 @@ export function createTowerSim(scene, camera) {
           continue;
         }
         toObj.normalize();
-        f.group.position.x += toObj.x * settings.enemySpeed * dt;
-        f.group.position.z += toObj.z * settings.enemySpeed * dt;
+        f.group.position.x += toObj.x * f.speed * dt;
+        f.group.position.z += toObj.z * f.speed * dt;
         f.group.position.y = FLIGHT_ALT + Math.sin(performance.now() * 0.006 + f.phase) * 0.8;
         f.group.lookAt(objPos.x, f.group.position.y, objPos.z);
       }
 
-      // Tower sensor detection & firing (Laser, Cone, Scattergun)
+      // Per-tower sensor detection & firing using each tower's own weaponType, fireRate, sensorRange
       const muzzlePos = new THREE.Vector3();
       const aimDir = new THREE.Vector3();
       const candDir = new THREE.Vector3();
@@ -791,7 +1009,7 @@ export function createTowerSim(scene, camera) {
             f.group.position.y - 0.76,
             f.group.position.z - t.group.position.z
           );
-          if (d <= settings.sensorRange && d < nearestDist) {
+          if (d <= t.sensorRange && d < nearestDist) {
             nearestDist = d;
             nearestIdx = i;
           }
@@ -805,18 +1023,18 @@ export function createTowerSim(scene, camera) {
         if (detected && t.cooldown <= 0) {
           const target = flyers[nearestIdx];
           t.head.lookAt(target.group.position);
-          t.cooldown = 1 / Math.max(0.1, settings.fireRate);
+          t.cooldown = 1 / Math.max(0.1, t.fireRate);
           const visS = t.unitVisual.scale.x;
           muzzlePos.set(t.group.position.x, 0.76 * visS, t.group.position.z);
           aimDir.subVectors(target.group.position, muzzlePos).normalize();
 
           if (t.weaponType === 'cone') {
-            spawnConeFlash(muzzlePos, aimDir, settings.sensorRange, CONE_HALF_ANGLE);
+            spawnConeFlash(muzzlePos, aimDir, t.sensorRange, CONE_HALF_ANGLE);
             for (let j = flyers.length - 1; j >= 0; j--) {
               const fPos = flyers[j].group.position;
               candDir.subVectors(fPos, muzzlePos);
               const d = candDir.length();
-              if (d <= settings.sensorRange) {
+              if (d <= t.sensorRange) {
                 candDir.normalize();
                 const angle = Math.acos(Math.max(-1, Math.min(1, aimDir.dot(candDir))));
                 if (angle <= CONE_HALF_ANGLE) {
@@ -826,7 +1044,7 @@ export function createTowerSim(scene, camera) {
             }
             emitHud();
           } else if (t.weaponType === 'scatter') {
-            spawnScatterPellets(muzzlePos, aimDir);
+            spawnScatterPellets(muzzlePos, aimDir, t.sensorRange);
           } else {
             spawnLaser(muzzlePos, target.group.position.clone());
             killFlyerAt(nearestIdx, 0x67e8f9);

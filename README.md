@@ -33,9 +33,10 @@ Four playable, self-contained 3D mini-games in [`js/games.js`](js/games.js) show
 - **Robo Walk:** Jointed 3D character walker using hierarchical limb pivot `Group`s (`hips → thigh → knee → shin`, `shoulder → elbow`) and a procedural opposite-phase walk cycle.
 
 ### 6. Tower Sim (3D Tower Defense & Sensor Sandbox)
-- Drag-and-drop (or tap-to-place, or press **`D`** for Defender / **`A`** for Attacker at mouse cursor, **`Space`** to Play/Pause) **Towers** and **Flying Enemies** (`js/tower-sim.js`).
+- Drag-and-drop (or tap-to-place, or press **`D`** for Defender / **`A`** for Attacker at mouse cursor, **`Space`** to Play/Pause, **`Delete`** to remove selected) **Towers** and **Flying Enemies** (`js/tower-sim.js`).
+- **Move & Customize Individual Units:** Click or drag any existing Defender or Attacker on the 3D arena to reposition it and edit its own unique weapon, fire rate, sensor range, or flight speed.
 - Mix three tower weapon types: **Laser** (instant 1-hit beam), **Cone Pulse** (3D AoE shockwave cone), and **Scattergun** (5-pellet spread burst).
-- Scale & customize: **Base Size** (`200 m` up to `1,600 m` / `~1 mile` wide with a `200 m` 3D scale bar and `~3 ft` units that adapt visually with zoom), **Tower Fire Rate**, **Flyer Speed**, and **Sensor Range**.
+- Scale & customize: **Base Size** (`200 m` up to `1,600 m` / `~1 mile` wide with a `200 m` 3D scale bar and `~3 ft` units that adapt visually with zoom), **Tower Fire Rate**, **Flyer Speed** (`m/s` + `mph`), and **Sensor Range**.
 
 ---
 

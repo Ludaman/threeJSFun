@@ -531,6 +531,57 @@ input[type="range"] {
   color: #fbbf24;
 }
 
+.inspector-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  font-size: 12px;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+.inspector-bar.editing {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: #34d399;
+}
+
+.inspector-btns {
+  display: flex;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.inspector-btns[hidden] {
+  display: none;
+}
+
+.mini-btn {
+  appearance: none;
+  border: 1px solid var(--panel-border);
+  background: var(--pill-bg);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mini-btn.danger {
+  border-color: rgba(244, 63, 94, 0.5);
+  color: #fda4af;
+}
+
+.control-group.dimmed {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
 /* Field Guide Modal */
 .modal-backdrop {
   position: fixed;

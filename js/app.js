@@ -12,9 +12,9 @@ import {
   buildMaterial,
   createSwarmGroup,
   createCustomShaderMesh
-} from './scenes.js?v=1.0.9';
-import { createGameManager } from './games.js?v=1.0.9';
-import { createTowerSim } from './tower-sim.js?v=1.0.9';
+} from './scenes.js?v=1.0.10';
+import { createGameManager } from './games.js?v=1.0.10';
+import { createTowerSim } from './tower-sim.js?v=1.0.10';
 
 const canvas = document.getElementById('gl-canvas');
 const toastEl = document.getElementById('toast');
@@ -239,7 +239,46 @@ const tdBreachEl = document.getElementById('td-breach');
 const tdArenaSizeEl = document.getElementById('td-arena-size');
 const tdScaleLegendEl = document.getElementById('td-scale-legend');
 const tdPlayBtn = document.getElementById('btn-td-play');
-towerSim.setHudListener(({ running, towers, flyers, kills, breaches, arenaMeters, cellMeters, rulerMeters, statusText }) => {
+const tdInspectorBar = document.getElementById('td-inspector-bar');
+const tdInspectorLabel = document.getElementById('td-inspector-label');
+const tdInspectorBtns = document.getElementById('td-inspector-btns');
+const tdGroupWeapon = document.getElementById('td-group-weapon');
+const tdGroupRate = document.getElementById('td-group-rate');
+const tdGroupRange = document.getElementById('td-group-range');
+const tdGroupSpeed = document.getElementById('td-group-speed');
+
+function syncInspectorUI(insp) {
+  if (!insp) return;
+  tdInspectorLabel.textContent = insp.label;
+  tdInspectorBar.classList.toggle('editing', insp.mode !== 'defaults');
+  tdInspectorBtns.hidden = insp.mode === 'defaults';
+
+  tdGroupWeapon.classList.toggle('dimmed', insp.mode === 'flyer');
+  tdGroupRate.classList.toggle('dimmed', insp.mode === 'flyer');
+  tdGroupRange.classList.toggle('dimmed', insp.mode === 'flyer');
+  tdGroupSpeed.classList.toggle('dimmed', insp.mode === 'tower');
+
+  document.querySelectorAll('#td-weapon-chips .chip').forEach((c) => {
+    c.classList.toggle('active', c.dataset.weapon === insp.weaponType);
+  });
+
+  const rateEl = document.getElementById('ctrl-td-rate');
+  const rateOut = document.getElementById('val-td-rate');
+  rateEl.value = String(insp.fireRate);
+  rateOut.textContent = String(insp.fireRate);
+
+  const rangeEl = document.getElementById('ctrl-td-range');
+  const rangeOut = document.getElementById('val-td-range');
+  rangeEl.value = String(insp.sensorRange);
+  rangeOut.textContent = `${insp.sensorRange} m (~${Math.round(insp.sensorRange * 3.28)} ft)`;
+
+  const speedEl = document.getElementById('ctrl-td-speed');
+  const speedOut = document.getElementById('val-td-speed');
+  speedEl.value = String(insp.enemySpeed);
+  speedOut.textContent = `${insp.enemySpeed} m/s (${Math.round(insp.enemySpeed * 2.23694)} mph)`;
+}
+
+towerSim.setHudListener(({ running, towers, flyers, kills, breaches, arenaMeters, cellMeters, rulerMeters, inspector, statusText }) => {
   tdTowersEl.textContent = String(towers);
   tdFlyersEl.textContent = String(flyers);
   tdKillsEl.textContent = String(kills);
@@ -251,6 +290,7 @@ towerSim.setHudListener(({ running, towers, flyers, kills, breaches, arenaMeters
   if (cellMeters && rulerMeters) {
     tdScaleLegendEl.innerHTML = `Gold ruler: <strong>${rulerMeters}m</strong> • 1 cell: <strong>${cellMeters}m</strong>`;
   }
+  syncInspectorUI(inspector);
   tdStatusEl.textContent = statusText;
   tdPlayBtn.textContent = running ? '⏸ Pause' : '▶ Play';
   tdPlayBtn.classList.toggle('active', running);
@@ -371,20 +411,36 @@ canvas.addEventListener('pointerdown', (e) => {
   pointerDownPos.set(e.clientX, e.clientY);
   if (state.mode === 'games') {
     gameManager.handleCanvasTap(e.clientX, e.clientY, canvas.getBoundingClientRect());
+    return;
+  }
+  if (state.mode === 'tower' && !armedPlaceKind) {
+    const grabbed = towerSim.onPointerDown(e.clientX, e.clientY, canvas.getBoundingClientRect());
+    if (grabbed) {
+      controls.enabled = false;
+    }
   }
 });
 
 canvas.addEventListener('pointerup', (e) => {
   if (state.mode === 'games') return;
-  const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-  if (moved > 7) return; // Ignore orbit drag gestures
-
   if (state.mode === 'tower') {
+    if (towerSim.isDraggingExisting()) {
+      towerSim.endDragExisting();
+      controls.enabled = true;
+      return;
+    }
+    const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+    if (moved > 7) return;
     if (armedPlaceKind) {
       towerSim.dropUnit(armedPlaceKind, e.clientX, e.clientY, canvas.getBoundingClientRect());
+    } else {
+      towerSim.clearSelection();
     }
     return;
   }
+
+  const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+  if (moved > 7) return; // Ignore orbit drag gestures
 
   const rect = canvas.getBoundingClientRect();
   pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -675,6 +731,8 @@ window.addEventListener('keydown', (e) => {
     } else if (e.code === 'Space') {
       e.preventDefault();
       towerSim.togglePlay();
+    } else if (e.code === 'Delete' || e.code === 'Backspace') {
+      towerSim.deleteSelected();
     }
   }
 });
@@ -724,6 +782,10 @@ document.querySelectorAll('[data-td-drag]').forEach((btn) => {
 window.addEventListener('pointermove', (e) => {
   lastPointerPos = { x: e.clientX, y: e.clientY };
   if (state.mode !== 'tower') return;
+  if (towerSim.isDraggingExisting()) {
+    towerSim.dragExisting(e.clientX, e.clientY, canvas.getBoundingClientRect());
+    return;
+  }
   const activeKind = draggingKind || armedPlaceKind;
   if (!activeKind) return;
   const elUnder = document.elementFromPoint(e.clientX, e.clientY);
@@ -735,6 +797,10 @@ window.addEventListener('pointermove', (e) => {
 });
 
 window.addEventListener('pointerup', (e) => {
+  if (state.mode === 'tower' && towerSim.isDraggingExisting()) {
+    towerSim.endDragExisting();
+    controls.enabled = true;
+  }
   if (!draggingKind) return;
   const kind = draggingKind;
   draggingKind = null;
@@ -782,6 +848,8 @@ rangeInput.addEventListener('input', () => {
 tdPlayBtn.addEventListener('click', () => towerSim.togglePlay());
 document.getElementById('btn-td-sample').addEventListener('click', () => towerSim.resetSample());
 document.getElementById('btn-td-clear').addEventListener('click', () => towerSim.clearAll());
+document.getElementById('btn-td-deselect').addEventListener('click', () => towerSim.clearSelection());
+document.getElementById('btn-td-delete').addEventListener('click', () => towerSim.deleteSelected());
 bindRange('ctrl-shader-amp', 'val-shader-amp', (v) => {
   state.shaderAmp = v;
   shaderData.uniforms.uAmp.value = v;
