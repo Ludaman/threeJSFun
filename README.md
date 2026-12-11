@@ -35,7 +35,7 @@ Four playable, self-contained 3D mini-games in [`js/games.js`](js/games.js) show
 ### 6. Tower Sim (3D Tower Defense & Sensor Sandbox)
 - Drag-and-drop (or tap-to-place, or press **`D`** for Defender / **`A`** for Attacker at mouse cursor, **`Space`** to Play/Pause) **Towers** and **Flying Enemies** (`js/tower-sim.js`).
 - Mix three tower weapon types: **Laser** (instant 1-hit beam), **Cone Pulse** (3D AoE shockwave cone), and **Scattergun** (5-pellet spread burst).
-- Scale & customize: **Arena Scale** (`120 m × 120 m` up to `240 m × 240 m` with a 50 m 3D scale bar), **Tower Fire Rate**, **Flyer Speed**, and **Sensor Range**.
+- Scale & customize: **Base Size** (`200 m` up to `1,600 m` / `~1 mile` wide with a `200 m` 3D scale bar and `~3 ft` units that adapt visually with zoom), **Tower Fire Rate**, **Flyer Speed**, and **Sensor Range**.
 
 ---
 

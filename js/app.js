@@ -93,8 +93,8 @@ scene.fog = new THREE.FogExp2(state.bgColor, 0.038);
 const camera = new THREE.PerspectiveCamera(
   50,
   window.innerWidth / window.innerHeight,
-  0.1,
-  100
+  0.3,
+  5000
 );
 camera.position.set(0, 2.2, 5.4);
 
@@ -237,13 +237,20 @@ const tdFlyersEl = document.getElementById('td-flyers');
 const tdKillsEl = document.getElementById('td-kills');
 const tdBreachEl = document.getElementById('td-breach');
 const tdArenaSizeEl = document.getElementById('td-arena-size');
+const tdScaleLegendEl = document.getElementById('td-scale-legend');
 const tdPlayBtn = document.getElementById('btn-td-play');
-towerSim.setHudListener(({ running, towers, flyers, kills, breaches, arenaMeters, statusText }) => {
+towerSim.setHudListener(({ running, towers, flyers, kills, breaches, arenaMeters, cellMeters, rulerMeters, statusText }) => {
   tdTowersEl.textContent = String(towers);
   tdFlyersEl.textContent = String(flyers);
   tdKillsEl.textContent = String(kills);
   tdBreachEl.textContent = String(breaches);
-  if (arenaMeters) tdArenaSizeEl.textContent = `${arenaMeters}m × ${arenaMeters}m`;
+  if (arenaMeters) {
+    const miles = (arenaMeters / 1609).toFixed(2);
+    tdArenaSizeEl.textContent = `${arenaMeters}m (${miles} mi)`;
+  }
+  if (cellMeters && rulerMeters) {
+    tdScaleLegendEl.innerHTML = `Gold ruler: <strong>${rulerMeters}m</strong> • 1 cell: <strong>${cellMeters}m</strong>`;
+  }
   tdStatusEl.textContent = statusText;
   tdPlayBtn.textContent = running ? '⏸ Pause' : '▶ Play';
   tdPlayBtn.classList.toggle('active', running);
@@ -322,12 +329,24 @@ function syncModeVisibility() {
   towerSim.setVisible(isTower);
 
   if (isTower) {
-    controls.target.set(0, 0.3, -0.4);
+    scene.fog.density = 0.00025;
+    controls.minDistance = 2.5;
+    controls.maxDistance = 2600;
+    controls.zoomSpeed = 1.4;
+    const view = towerSim.getDefaultCameraView();
+    camera.position.copy(view.pos);
+    controls.target.copy(view.target);
     controls.update();
-  } else if ((prevMode === 'games' || prevMode === 'tower') && !isGames) {
-    camera.position.set(0, 2.2, 5.4);
-    controls.target.set(0, 0.2, 0);
-    controls.update();
+  } else {
+    scene.fog.density = 0.038;
+    controls.minDistance = 1.8;
+    controls.maxDistance = 16;
+    controls.zoomSpeed = 1.0;
+    if ((prevMode === 'games' || prevMode === 'tower') && !isGames) {
+      camera.position.set(0, 2.2, 5.4);
+      controls.target.set(0, 0.2, 0);
+      controls.update();
+    }
   }
   prevMode = state.mode;
 }
@@ -480,8 +499,14 @@ collapseBtn.addEventListener('click', () => {
 
 // Top HUD buttons
 document.getElementById('btn-reset-cam').addEventListener('click', () => {
-  camera.position.set(0, 2.2, 5.4);
-  controls.target.set(0, 0.2, 0);
+  if (state.mode === 'tower') {
+    const view = towerSim.getDefaultCameraView();
+    camera.position.copy(view.pos);
+    controls.target.copy(view.target);
+  } else {
+    camera.position.set(0, 2.2, 5.4);
+    controls.target.set(0, 0.2, 0);
+  }
   controls.update();
   showToast('Camera reset');
 });
@@ -731,9 +756,9 @@ window.addEventListener('pointerup', (e) => {
 const scaleInput = document.getElementById('ctrl-td-scale');
 const scaleOut = document.getElementById('val-td-scale');
 scaleInput.addEventListener('input', () => {
-  const v = parseFloat(scaleInput.value);
-  scaleOut.textContent = `${v.toFixed(1)}x`;
-  towerSim.setSetting('arenaScale', v);
+  const m = parseFloat(scaleInput.value);
+  scaleOut.textContent = m >= 1600 ? '1,600 m (1 mi)' : `${m} m`;
+  towerSim.setSetting('arenaMeters', m);
 });
 
 bindRange('ctrl-td-rate', 'val-td-rate', (v) => towerSim.setSetting('fireRate', v));
@@ -742,7 +767,7 @@ const speedInput = document.getElementById('ctrl-td-speed');
 const speedOut = document.getElementById('val-td-speed');
 speedInput.addEventListener('input', () => {
   const v = parseFloat(speedInput.value);
-  speedOut.textContent = `${Math.round(v * 10)} m/s`;
+  speedOut.textContent = `${v} m/s`;
   towerSim.setSetting('enemySpeed', v);
 });
 
@@ -750,7 +775,7 @@ const rangeInput = document.getElementById('ctrl-td-range');
 const rangeOut = document.getElementById('val-td-range');
 rangeInput.addEventListener('input', () => {
   const v = parseFloat(rangeInput.value);
-  rangeOut.textContent = `${Math.round(v * 10)} m`;
+  rangeOut.textContent = `${v} m (~${Math.round(v * 3.28)} ft)`;
   towerSim.setSetting('sensorRange', v);
 });
 tdPlayBtn.addEventListener('click', () => towerSim.togglePlay());
