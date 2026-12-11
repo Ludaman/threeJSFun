@@ -514,6 +514,23 @@ input[type="range"] {
   border-color: var(--accent);
 }
 
+.scale-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(30, 41, 59, 0.55);
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.scale-legend strong {
+  color: #fbbf24;
+}
+
 /* Field Guide Modal */
 .modal-backdrop {
   position: fixed;

@@ -236,12 +236,14 @@ const tdTowersEl = document.getElementById('td-towers');
 const tdFlyersEl = document.getElementById('td-flyers');
 const tdKillsEl = document.getElementById('td-kills');
 const tdBreachEl = document.getElementById('td-breach');
+const tdArenaSizeEl = document.getElementById('td-arena-size');
 const tdPlayBtn = document.getElementById('btn-td-play');
-towerSim.setHudListener(({ running, towers, flyers, kills, breaches, statusText }) => {
+towerSim.setHudListener(({ running, towers, flyers, kills, breaches, arenaMeters, statusText }) => {
   tdTowersEl.textContent = String(towers);
   tdFlyersEl.textContent = String(flyers);
   tdKillsEl.textContent = String(kills);
   tdBreachEl.textContent = String(breaches);
+  if (arenaMeters) tdArenaSizeEl.textContent = `${arenaMeters}m × ${arenaMeters}m`;
   tdStatusEl.textContent = statusText;
   tdPlayBtn.textContent = running ? '⏸ Pause' : '▶ Play';
   tdPlayBtn.classList.toggle('active', running);
@@ -625,11 +627,30 @@ const keyDirMap = {
   KeyS: 'down'
 };
 window.addEventListener('keydown', (e) => {
-  if (state.mode !== 'games') return;
-  const dir = keyDirMap[e.code];
-  if (dir) {
-    e.preventDefault();
-    gameManager.setInput(dir, true);
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+
+  if (state.mode === 'games') {
+    const dir = keyDirMap[e.code];
+    if (dir) {
+      e.preventDefault();
+      gameManager.setInput(dir, true);
+    }
+    return;
+  }
+
+  if (state.mode === 'tower' && !e.repeat) {
+    if (e.code === 'KeyA' || e.code === 'KeyD') {
+      const kind = e.code === 'KeyA' ? 'flyer' : 'tower';
+      const elUnder = document.elementFromPoint(lastPointerPos.x, lastPointerPos.y);
+      if (elUnder === canvas) {
+        towerSim.dropUnit(kind, lastPointerPos.x, lastPointerPos.y, canvas.getBoundingClientRect());
+      } else {
+        showToast(`Move mouse over the 3D arena and press ${e.code === 'KeyA' ? 'A' : 'D'}`);
+      }
+    } else if (e.code === 'Space') {
+      e.preventDefault();
+      towerSim.togglePlay();
+    }
   }
 });
 window.addEventListener('keyup', (e) => {
@@ -651,8 +672,13 @@ window.addEventListener('pointerup', () => {
 let draggingKind = null;
 let armedPlaceKind = null;
 let dragStartPos = { x: 0, y: 0 };
+let lastPointerPos = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
 const dragTowerBtn = document.getElementById('btn-td-drag-tower');
 const dragFlyerBtn = document.getElementById('btn-td-drag-flyer');
+
+wireChipGroup('td-weapon-chips', 'weapon', (val) => {
+  towerSim.setSetting('weaponType', val);
+});
 
 function setArmedKind(kind) {
   armedPlaceKind = kind;
@@ -671,6 +697,7 @@ document.querySelectorAll('[data-td-drag]').forEach((btn) => {
 });
 
 window.addEventListener('pointermove', (e) => {
+  lastPointerPos = { x: e.clientX, y: e.clientY };
   if (state.mode !== 'tower') return;
   const activeKind = draggingKind || armedPlaceKind;
   if (!activeKind) return;
@@ -701,9 +728,31 @@ window.addEventListener('pointerup', (e) => {
   }
 });
 
+const scaleInput = document.getElementById('ctrl-td-scale');
+const scaleOut = document.getElementById('val-td-scale');
+scaleInput.addEventListener('input', () => {
+  const v = parseFloat(scaleInput.value);
+  scaleOut.textContent = `${v.toFixed(1)}x`;
+  towerSim.setSetting('arenaScale', v);
+});
+
 bindRange('ctrl-td-rate', 'val-td-rate', (v) => towerSim.setSetting('fireRate', v));
-bindRange('ctrl-td-speed', 'val-td-speed', (v) => towerSim.setSetting('enemySpeed', v));
-bindRange('ctrl-td-range', 'val-td-range', (v) => towerSim.setSetting('sensorRange', v));
+
+const speedInput = document.getElementById('ctrl-td-speed');
+const speedOut = document.getElementById('val-td-speed');
+speedInput.addEventListener('input', () => {
+  const v = parseFloat(speedInput.value);
+  speedOut.textContent = `${Math.round(v * 10)} m/s`;
+  towerSim.setSetting('enemySpeed', v);
+});
+
+const rangeInput = document.getElementById('ctrl-td-range');
+const rangeOut = document.getElementById('val-td-range');
+rangeInput.addEventListener('input', () => {
+  const v = parseFloat(rangeInput.value);
+  rangeOut.textContent = `${Math.round(v * 10)} m`;
+  towerSim.setSetting('sensorRange', v);
+});
 tdPlayBtn.addEventListener('click', () => towerSim.togglePlay());
 document.getElementById('btn-td-sample').addEventListener('click', () => towerSim.resetSample());
 document.getElementById('btn-td-clear').addEventListener('click', () => towerSim.clearAll());
