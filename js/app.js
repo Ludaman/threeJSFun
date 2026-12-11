@@ -13,6 +13,7 @@ import {
   createSwarmGroup,
   createCustomShaderMesh
 } from './scenes.js';
+import { createGameManager } from './games.js';
 
 const canvas = document.getElementById('gl-canvas');
 const toastEl = document.getElementById('toast');
@@ -192,11 +193,21 @@ for (let i = 0; i < 4; i++) {
   modelerGroup.add(sat);
 }
 
-// Swarm & Shader Groups
+// Swarm, Shader & Mini-Game Groups
 let swarmData = null;
 const shaderData = createCustomShaderMesh();
 shaderData.mesh.visible = false;
 scene.add(shaderData.mesh);
+
+const gameManager = createGameManager(scene, camera);
+const gameScoreEl = document.getElementById('game-score');
+const gameBestEl = document.getElementById('game-best');
+const gameStatusEl = document.getElementById('game-status-text');
+gameManager.setHudListener(({ score, best, statusText }) => {
+  gameScoreEl.textContent = String(score);
+  gameBestEl.textContent = String(best);
+  gameStatusEl.textContent = statusText;
+});
 
 function rebuildHeroMesh() {
   if (heroObject) {
@@ -257,11 +268,21 @@ function applyLightingSettings() {
 
 function syncModeVisibility() {
   const isModelOrLight = state.mode === 'modeler' || state.mode === 'lighting';
+  const isGames = state.mode === 'games';
   modelerGroup.visible = isModelOrLight;
   stageGroup.visible = isModelOrLight;
   if (swarmData) swarmData.group.visible = state.mode === 'swarm';
   shaderData.mesh.visible = state.mode === 'shader';
-  orbitLightRig.visible = state.orbitLights && state.mode !== 'shader';
+  orbitLightRig.visible = state.orbitLights && state.mode !== 'shader' && !isGames;
+
+  const wasGames = !controls.enabled;
+  controls.enabled = !isGames;
+  gameManager.setVisible(isGames);
+  if (wasGames && !isGames) {
+    camera.position.set(0, 2.2, 5.4);
+    controls.target.set(0, 0.2, 0);
+    controls.update();
+  }
 }
 
 // Toast helper
@@ -282,9 +303,13 @@ const pointerNDC = new THREE.Vector2();
 
 canvas.addEventListener('pointerdown', (e) => {
   pointerDownPos.set(e.clientX, e.clientY);
+  if (state.mode === 'games') {
+    gameManager.handleCanvasTap(e.clientX, e.clientY, canvas.getBoundingClientRect());
+  }
 });
 
 canvas.addEventListener('pointerup', (e) => {
+  if (state.mode === 'games') return;
   const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
   if (moved > 7) return; // Ignore orbit drag gestures
 
@@ -524,6 +549,47 @@ wireChipGroup('shader-chips', 'shader', (val) => {
   state.shaderMode = map[val] ?? 0;
   shaderData.uniforms.uMode.value = state.shaderMode;
 });
+
+// Mini-Games controls
+wireChipGroup('game-chips', 'game', (val) => {
+  gameManager.selectGame(val);
+});
+document.getElementById('btn-game-restart').addEventListener('click', () => {
+  gameManager.restart();
+});
+
+const keyDirMap = {
+  ArrowLeft: 'left',
+  KeyA: 'left',
+  ArrowRight: 'right',
+  KeyD: 'right',
+  ArrowUp: 'up',
+  KeyW: 'up',
+  ArrowDown: 'down',
+  KeyS: 'down'
+};
+window.addEventListener('keydown', (e) => {
+  if (state.mode !== 'games') return;
+  const dir = keyDirMap[e.code];
+  if (dir) {
+    e.preventDefault();
+    gameManager.setInput(dir, true);
+  }
+});
+window.addEventListener('keyup', (e) => {
+  const dir = keyDirMap[e.code];
+  if (dir) gameManager.setInput(dir, false);
+});
+
+document.getElementById('game-dpad').addEventListener('pointerdown', (e) => {
+  const btn = e.target.closest('button[data-dir]');
+  if (!btn) return;
+  e.preventDefault();
+  gameManager.setInput(btn.dataset.dir, true);
+});
+window.addEventListener('pointerup', () => {
+  ['left', 'right', 'up', 'down'].forEach((d) => gameManager.setInput(d, false));
+});
 bindRange('ctrl-shader-amp', 'val-shader-amp', (v) => {
   state.shaderAmp = v;
   shaderData.uniforms.uAmp.value = v;
@@ -628,7 +694,14 @@ function animate() {
     shaderData.mesh.rotation.y = simTime * 0.25;
   }
 
-  controls.update();
+  // Mini-Games update
+  if (state.mode === 'games' && !state.paused) {
+    gameManager.update(dt);
+  }
+
+  if (controls.enabled) {
+    controls.update();
+  }
 
   if (state.bloom) {
     composer.render();

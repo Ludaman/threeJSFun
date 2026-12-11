@@ -52,6 +52,7 @@
         <button class="tab-btn" role="tab" aria-selected="false" data-mode="lighting">Lights &amp; Bloom</button>
         <button class="tab-btn" role="tab" aria-selected="false" data-mode="swarm">Swarm</button>
         <button class="tab-btn" role="tab" aria-selected="false" data-mode="shader">GLSL Shader</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-mode="games">Mini-Games</button>
       </div>
       <button id="btn-collapse" class="collapse-btn" type="button" title="Collapse or expand controls" aria-expanded="true">▾</button>
     </div>
@@ -226,6 +227,37 @@
         <div class="control-group">
           <div class="control-label"><span>Animation Speed</span><span class="val" id="val-shader-speed">1.2</span></div>
           <input id="ctrl-shader-speed" type="range" min="0" max="3" step="0.1" value="1.2" />
+        </div>
+      </section>
+
+      <!-- LAB 5: PLAYABLE 3D MINI-GAMES -->
+      <section class="lab-pane" data-pane="games">
+        <p class="lab-blurb" id="game-status-text">
+          Dodge red blocks, grab gold rings!
+        </p>
+
+        <div class="control-group">
+          <div class="control-label">Pick a 3D Example Game</div>
+          <div class="chip-grid cols-3" id="game-chips">
+            <button class="chip active" type="button" data-game="runner">Star Runner</button>
+            <button class="chip" type="button" data-game="blaster">Orb Blaster</button>
+            <button class="chip" type="button" data-game="marble">Marble Tilt</button>
+          </div>
+        </div>
+
+        <div class="game-hud-bar">
+          <div class="game-score-box">Score: <strong id="game-score">0</strong></div>
+          <div class="game-score-box">Best: <strong id="game-best">0</strong></div>
+          <button id="btn-game-restart" class="hud-btn" type="button">Restart</button>
+        </div>
+
+        <div class="dpad-grid" id="game-dpad" aria-label="Touch game controls">
+          <span></span>
+          <button class="dpad-btn" type="button" data-dir="up" aria-label="Up">▲</button>
+          <span></span>
+          <button class="dpad-btn" type="button" data-dir="left" aria-label="Left">◀</button>
+          <button class="dpad-btn" type="button" data-dir="down" aria-label="Down">▼</button>
+          <button class="dpad-btn" type="button" data-dir="right" aria-label="Right">▶</button>
         </div>
       </section>
 

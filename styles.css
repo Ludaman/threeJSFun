@@ -414,6 +414,54 @@ input[type="range"] {
   padding-top: 2px;
 }
 
+.game-hud-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.game-score-box {
+  flex: 1;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(30, 41, 59, 0.6);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  font-size: 12px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-score-box strong {
+  color: var(--accent);
+}
+
+.dpad-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 52px);
+  grid-template-rows: repeat(2, 42px);
+  gap: 6px;
+  justify-content: center;
+  user-select: none;
+}
+
+.dpad-btn {
+  appearance: none;
+  border: 1px solid var(--panel-border);
+  background: var(--pill-bg);
+  color: var(--text);
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.dpad-btn:active {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: var(--accent);
+}
+
 /* Field Guide Modal */
 .modal-backdrop {
   position: fixed;

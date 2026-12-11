@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threejs-lab-v1';
+const CACHE_NAME = 'threejs-lab-v2';
 
 const ASSETS = [
   './',
@@ -8,6 +8,7 @@ const ASSETS = [
   './icon.svg',
   './js/app.js',
   './js/scenes.js',
+  './js/games.js',
   './vendor/three/three.module.js',
   './vendor/three/three.core.js',
   './vendor/three/addons/controls/OrbitControls.js',
