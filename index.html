@@ -8,7 +8,7 @@
   <title>Three.js Lab — Offline 3D Playground</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=1.0.5" />
+  <link rel="stylesheet" href="styles.css?v=1.0.6" />
 </head>
 <body>
   <div id="viewport-wrap">
@@ -53,6 +53,7 @@
         <button class="tab-btn" role="tab" aria-selected="false" data-mode="swarm">Swarm</button>
         <button class="tab-btn" role="tab" aria-selected="false" data-mode="shader">GLSL Shader</button>
         <button class="tab-btn" role="tab" aria-selected="false" data-mode="games">Mini-Games</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-mode="tower">Tower Sim</button>
       </div>
       <button id="btn-collapse" class="collapse-btn" type="button" title="Collapse or expand controls" aria-expanded="true">▾</button>
     </div>
@@ -262,6 +263,52 @@
         </div>
       </section>
 
+      <!-- LAB 6: 3D TOWER DEFENSE & SENSOR SANDBOX -->
+      <section class="lab-pane" data-pane="tower">
+        <p class="lab-blurb" id="td-status">
+          Drag Tower or Flyer onto the arena, then press Play.
+        </p>
+
+        <div class="td-palette">
+          <button id="btn-td-drag-tower" class="drag-card" type="button" data-td-drag="tower">
+            <strong>🗼 Drag Tower</strong>
+            <span>Drop on ground (or tap to arm)</span>
+          </button>
+          <button id="btn-td-drag-flyer" class="drag-card flyer" type="button" data-td-drag="flyer">
+            <strong>🛸 Drag Flyer</strong>
+            <span>Drop in air (or tap to arm)</span>
+          </button>
+        </div>
+
+        <div class="game-hud-bar">
+          <div class="game-score-box">Towers: <strong id="td-towers">0</strong></div>
+          <div class="game-score-box">Flyers: <strong id="td-flyers">0</strong></div>
+          <div class="game-score-box">Kills: <strong id="td-kills">0</strong></div>
+          <div class="game-score-box">Breach: <strong id="td-breach">0</strong></div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>Tower Fire Rate (shots/s)</span><span class="val" id="val-td-rate">1.5</span></div>
+          <input id="ctrl-td-rate" type="range" min="0.2" max="5" step="0.1" value="1.5" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>Flyer Speed (u/s)</span><span class="val" id="val-td-speed">2.2</span></div>
+          <input id="ctrl-td-speed" type="range" min="0.5" max="6" step="0.1" value="2.2" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>Sensor Range</span><span class="val" id="val-td-range">3.5</span></div>
+          <input id="ctrl-td-range" type="range" min="2" max="6.5" step="0.25" value="3.5" />
+        </div>
+
+        <div class="td-actions">
+          <button id="btn-td-play" class="hud-btn play-btn" type="button">▶ Play</button>
+          <button id="btn-td-sample" class="hud-btn" type="button">Sample</button>
+          <button id="btn-td-clear" class="hud-btn" type="button">Clear</button>
+        </div>
+      </section>
+
       <div class="hint-footer">
         1-finger / drag: Orbit • Pinch / wheel: Zoom • 2-finger: Pan • Tap object: Inspect
       </div>
@@ -316,6 +363,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=1.0.5"></script>
+  <script type="module" src="js/app.js?v=1.0.6"></script>
 </body>
 </html>

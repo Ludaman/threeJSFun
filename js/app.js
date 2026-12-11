@@ -14,6 +14,7 @@ import {
   createCustomShaderMesh
 } from './scenes.js';
 import { createGameManager } from './games.js';
+import { createTowerSim } from './tower-sim.js';
 
 const canvas = document.getElementById('gl-canvas');
 const toastEl = document.getElementById('toast');
@@ -229,6 +230,23 @@ gameManager.setHudListener(({ score, best, statusText }) => {
   gameStatusEl.textContent = statusText;
 });
 
+const towerSim = createTowerSim(scene, camera);
+const tdStatusEl = document.getElementById('td-status');
+const tdTowersEl = document.getElementById('td-towers');
+const tdFlyersEl = document.getElementById('td-flyers');
+const tdKillsEl = document.getElementById('td-kills');
+const tdBreachEl = document.getElementById('td-breach');
+const tdPlayBtn = document.getElementById('btn-td-play');
+towerSim.setHudListener(({ running, towers, flyers, kills, breaches, statusText }) => {
+  tdTowersEl.textContent = String(towers);
+  tdFlyersEl.textContent = String(flyers);
+  tdKillsEl.textContent = String(kills);
+  tdBreachEl.textContent = String(breaches);
+  tdStatusEl.textContent = statusText;
+  tdPlayBtn.textContent = running ? '⏸ Pause' : '▶ Play';
+  tdPlayBtn.classList.toggle('active', running);
+});
+
 function rebuildHeroMesh() {
   if (heroObject) {
     modelerGroup.remove(heroObject);
@@ -286,23 +304,30 @@ function applyLightingSettings() {
   scene.fog.color.set(state.bgColor);
 }
 
+let prevMode = 'modeler';
 function syncModeVisibility() {
   const isModelOrLight = state.mode === 'modeler' || state.mode === 'lighting';
   const isGames = state.mode === 'games';
+  const isTower = state.mode === 'tower';
   modelerGroup.visible = isModelOrLight;
   stageGroup.visible = isModelOrLight;
   if (swarmData) swarmData.group.visible = state.mode === 'swarm';
   shaderData.mesh.visible = state.mode === 'shader';
-  orbitLightRig.visible = state.orbitLights && state.mode !== 'shader' && !isGames;
+  orbitLightRig.visible = state.orbitLights && state.mode !== 'shader' && !isGames && !isTower;
 
-  const wasGames = !controls.enabled;
   controls.enabled = !isGames;
   gameManager.setVisible(isGames);
-  if (wasGames && !isGames) {
+  towerSim.setVisible(isTower);
+
+  if (isTower) {
+    controls.target.set(0, 0.3, -0.4);
+    controls.update();
+  } else if ((prevMode === 'games' || prevMode === 'tower') && !isGames) {
     camera.position.set(0, 2.2, 5.4);
     controls.target.set(0, 0.2, 0);
     controls.update();
   }
+  prevMode = state.mode;
 }
 
 // Toast helper
@@ -332,6 +357,13 @@ canvas.addEventListener('pointerup', (e) => {
   if (state.mode === 'games') return;
   const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
   if (moved > 7) return; // Ignore orbit drag gestures
+
+  if (state.mode === 'tower') {
+    if (armedPlaceKind) {
+      towerSim.dropUnit(armedPlaceKind, e.clientX, e.clientY, canvas.getBoundingClientRect());
+    }
+    return;
+  }
 
   const rect = canvas.getBoundingClientRect();
   pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -424,6 +456,10 @@ document.querySelectorAll('.tab-btn').forEach((tab) => {
     tab.setAttribute('aria-selected', 'true');
 
     state.mode = tab.dataset.mode;
+    if (state.mode !== 'tower') {
+      draggingKind = null;
+      setArmedKind(null);
+    }
     document.querySelectorAll('.lab-pane').forEach((pane) => {
       pane.classList.toggle('active', pane.dataset.pane === state.mode);
     });
@@ -610,6 +646,67 @@ document.getElementById('game-dpad').addEventListener('pointerdown', (e) => {
 window.addEventListener('pointerup', () => {
   ['left', 'right', 'up', 'down'].forEach((d) => gameManager.setInput(d, false));
 });
+
+// Tower Defense drag-and-drop & controls
+let draggingKind = null;
+let armedPlaceKind = null;
+let dragStartPos = { x: 0, y: 0 };
+const dragTowerBtn = document.getElementById('btn-td-drag-tower');
+const dragFlyerBtn = document.getElementById('btn-td-drag-flyer');
+
+function setArmedKind(kind) {
+  armedPlaceKind = kind;
+  dragTowerBtn.classList.toggle('active', kind === 'tower');
+  dragFlyerBtn.classList.toggle('active', kind === 'flyer');
+}
+
+document.querySelectorAll('[data-td-drag]').forEach((btn) => {
+  btn.addEventListener('pointerdown', (e) => {
+    if (state.mode !== 'tower') return;
+    e.preventDefault();
+    draggingKind = btn.dataset.tdDrag;
+    dragStartPos = { x: e.clientX, y: e.clientY };
+    controls.enabled = false;
+  });
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (state.mode !== 'tower') return;
+  const activeKind = draggingKind || armedPlaceKind;
+  if (!activeKind) return;
+  const elUnder = document.elementFromPoint(e.clientX, e.clientY);
+  if (elUnder === canvas) {
+    towerSim.updateGhost(activeKind, e.clientX, e.clientY, canvas.getBoundingClientRect());
+  } else {
+    towerSim.hideGhosts();
+  }
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (!draggingKind) return;
+  const kind = draggingKind;
+  draggingKind = null;
+  if (state.mode === 'tower') {
+    controls.enabled = true;
+    const elUnder = document.elementFromPoint(e.clientX, e.clientY);
+    const dist = Math.hypot(e.clientX - dragStartPos.x, e.clientY - dragStartPos.y);
+    if (elUnder === canvas && dist > 12) {
+      towerSim.dropUnit(kind, e.clientX, e.clientY, canvas.getBoundingClientRect());
+      setArmedKind(null);
+    } else if (dist <= 12) {
+      setArmedKind(armedPlaceKind === kind ? null : kind);
+    } else {
+      towerSim.hideGhosts();
+    }
+  }
+});
+
+bindRange('ctrl-td-rate', 'val-td-rate', (v) => towerSim.setSetting('fireRate', v));
+bindRange('ctrl-td-speed', 'val-td-speed', (v) => towerSim.setSetting('enemySpeed', v));
+bindRange('ctrl-td-range', 'val-td-range', (v) => towerSim.setSetting('sensorRange', v));
+tdPlayBtn.addEventListener('click', () => towerSim.togglePlay());
+document.getElementById('btn-td-sample').addEventListener('click', () => towerSim.resetSample());
+document.getElementById('btn-td-clear').addEventListener('click', () => towerSim.clearAll());
 bindRange('ctrl-shader-amp', 'val-shader-amp', (v) => {
   state.shaderAmp = v;
   shaderData.uniforms.uAmp.value = v;
@@ -715,9 +812,12 @@ function animate() {
     shaderData.mesh.rotation.y = simTime * 0.25;
   }
 
-  // Mini-Games update
+  // Mini-Games & Tower Defense update
   if (state.mode === 'games' && !state.paused) {
     gameManager.update(dt);
+  }
+  if (state.mode === 'tower' && !state.paused) {
+    towerSim.update(dt);
   }
 
   if (controls.enabled) {

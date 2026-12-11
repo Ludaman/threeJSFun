@@ -453,6 +453,67 @@ input[type="range"] {
   border-color: var(--accent);
 }
 
+.td-palette {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.drag-card {
+  appearance: none;
+  border: 1px dashed rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.1);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 9px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  text-align: center;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+
+.drag-card.flyer {
+  border-color: rgba(244, 63, 94, 0.55);
+  background: rgba(244, 63, 94, 0.1);
+}
+
+.drag-card strong {
+  font-size: 12px;
+}
+
+.drag-card span {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.drag-card.active {
+  border-style: solid;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.drag-card.flyer.active {
+  box-shadow: 0 0 0 2px #f43f5e;
+}
+
+.td-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.td-actions .hud-btn {
+  flex: 1;
+}
+
+.td-actions .play-btn {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.25), rgba(129, 140, 248, 0.25));
+  border-color: var(--accent);
+}
+
 /* Field Guide Modal */
 .modal-backdrop {
   position: fixed;

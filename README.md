@@ -30,6 +30,11 @@ Four playable, self-contained 3D mini-games in [`js/games.js`](js/games.js) show
 - **Marble Tilt:** Roll-a-ball collector using `rotateOnWorldAxis`, real-time shadows, and `camera.position.lerp` follow.
 - **Robo Walk:** Jointed 3D character walker using hierarchical limb pivot `Group`s (`hips → thigh → knee → shin`, `shoulder → elbow`) and a procedural opposite-phase walk cycle.
 
+### 6. Tower Sim (3D Tower Defense & Sensor Sandbox)
+- Drag-and-drop (or tap-to-place) **Towers** on the ground and **Flying Enemies** in the air (`js/tower-sim.js`).
+- Customize **Tower Fire Rate**, **Flyer Speed**, and **Sensor Range** (visualized as translucent 3D domes & ground rings).
+- Press **Play** to watch flyers head straight toward the **Objective** while towers detect in-range flyers, aim their turrets, and 1-hit kill with laser beams.
+
 ---
 
 ## Run Locally
