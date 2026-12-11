@@ -1,0 +1,9 @@
+{
+  "name": "threejs-playground",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline-first interactive Three.js capabilities playground for desktop and mobile",
+  "scripts": {
+    "serve:local": "node serve-local.js"
+  }
+}

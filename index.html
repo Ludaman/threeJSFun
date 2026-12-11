@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Three.js Lab — Offline 3D Playground</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="viewport-wrap">
+    <canvas id="gl-canvas" aria-label="Interactive Three.js 3D viewport"></canvas>
+  </div>
+
+  <header class="hud-top">
+    <div class="brand-card">
+      <img class="brand-logo" src="icon.svg" alt="" />
+      <div>
+        <h1 class="brand-title">Three.js Lab</h1>
+        <div class="brand-sub">
+          <span class="offline-dot" title="Zero CDN dependencies — runs offline"></span>
+          <span id="offline-status">Offline Ready • WebGL</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-right">
+      <div class="stats-pill" title="Live GPU metrics from renderer.info">
+        <span class="stat-item"><strong id="stat-fps">60</strong> FPS</span>
+        <span class="stat-item"><strong id="stat-calls">0</strong> draws</span>
+        <span class="stat-item"><strong id="stat-tris">0</strong> tris</span>
+      </div>
+
+      <div class="actions-row">
+        <button id="btn-reset-cam" class="hud-btn" type="button" title="Reset Orbit Camera">Reset View</button>
+        <button id="btn-pause" class="hud-btn" type="button" title="Pause or resume animation">Pause</button>
+        <button id="btn-export-glb" class="hud-btn" type="button" title="Download current 3D model as .glb">Export .GLB</button>
+        <button id="btn-guide" class="hud-btn" type="button" title="Open Three.js Field Guide">? Guide</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <aside id="control-dock" class="control-dock" aria-label="Three.js Lab Controls">
+    <div class="dock-header">
+      <div class="mode-tabs" role="tablist">
+        <button class="tab-btn active" role="tab" aria-selected="true" data-mode="modeler">Modeler</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-mode="lighting">Lights &amp; Bloom</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-mode="swarm">Swarm</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-mode="shader">GLSL Shader</button>
+      </div>
+      <button id="btn-collapse" class="collapse-btn" type="button" title="Collapse or expand controls" aria-expanded="true">▾</button>
+    </div>
+
+    <div class="dock-body">
+      <!-- LAB 1: MODELER -->
+      <section class="lab-pane active" data-pane="modeler">
+        <p class="lab-blurb">
+          <strong>Geometry + Material = Mesh.</strong> Build procedural 3D shapes in code, tweak PBR surfaces, or tap any object in the scene to raycast-inspect it.
+        </p>
+
+        <div class="control-group">
+          <div class="control-label">Procedural Geometry</div>
+          <div class="chip-grid" id="shape-chips">
+            <button class="chip active" type="button" data-shape="torusKnot">Torus Knot</button>
+            <button class="chip" type="button" data-shape="crystal">Crystal</button>
+            <button class="chip" type="button" data-shape="lathe">Lathe Vase</button>
+            <button class="chip" type="button" data-shape="extrude">Extruded Star</button>
+            <button class="chip" type="button" data-shape="terrain">Wave Terrain</button>
+            <button class="chip" type="button" data-shape="tube">Spiral Tube</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label">Material Type</div>
+          <div class="chip-grid cols-3" id="material-chips">
+            <button class="chip active" type="button" data-mat="standard">PBR</button>
+            <button class="chip" type="button" data-mat="physical">Clearcoat</button>
+            <button class="chip" type="button" data-mat="toon">Toon</button>
+            <button class="chip" type="button" data-mat="normal">Normals</button>
+            <button class="chip" type="button" data-mat="hologram">Holo Wire</button>
+            <button class="chip" type="button" data-mat="points">Points</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label">Base Color</div>
+          <div class="swatch-row" id="color-swatches">
+            <button class="swatch active" type="button" data-color="#38bdf8" style="background:#38bdf8" aria-label="Cyan"></button>
+            <button class="swatch" type="button" data-color="#818cf8" style="background:#818cf8" aria-label="Indigo"></button>
+            <button class="swatch" type="button" data-color="#f472b6" style="background:#f472b6" aria-label="Pink"></button>
+            <button class="swatch" type="button" data-color="#34d399" style="background:#34d399" aria-label="Emerald"></button>
+            <button class="swatch" type="button" data-color="#fbbf24" style="background:#fbbf24" aria-label="Gold"></button>
+            <button class="swatch" type="button" data-color="#f8fafc" style="background:#f8fafc" aria-label="Silver"></button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>Mesh Detail (Segments)</span><span class="val" id="val-detail">3</span></div>
+          <input id="ctrl-detail" type="range" min="1" max="5" step="1" value="3" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>Metalness</span><span class="val" id="val-metal">0.35</span></div>
+          <input id="ctrl-metal" type="range" min="0" max="1" step="0.05" value="0.35" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>Roughness</span><span class="val" id="val-rough">0.25</span></div>
+          <input id="ctrl-rough" type="range" min="0.05" max="1" step="0.05" value="0.25" />
+        </div>
+
+        <label class="toggle-row">
+          <span>Wireframe Overlay</span>
+          <input id="ctrl-wireframe" type="checkbox" />
+        </label>
+
+        <label class="toggle-row">
+          <span>Auto-Rotate Subject</span>
+          <input id="ctrl-spin" type="checkbox" checked />
+        </label>
+      </section>
+
+      <!-- LAB 2: LIGHTING & BLOOM -->
+      <section class="lab-pane" data-pane="lighting">
+        <p class="lab-blurb">
+          <strong>Lights, Shadows &amp; Post-Processing.</strong> Test offline Image-Based Lighting (<code>RoomEnvironment</code>), real-time soft shadows, and GPU <code>UnrealBloomPass</code> glow.
+        </p>
+
+        <label class="toggle-row">
+          <span>Studio IBL Reflections (PMREM)</span>
+          <input id="ctrl-ibl" type="checkbox" checked />
+        </label>
+
+        <label class="toggle-row">
+          <span>Real-Time Soft Shadows</span>
+          <input id="ctrl-shadows" type="checkbox" checked />
+        </label>
+
+        <label class="toggle-row">
+          <span>Orbiting Colored Point Lights</span>
+          <input id="ctrl-orbit-lights" type="checkbox" checked />
+        </label>
+
+        <label class="toggle-row">
+          <span>Unreal Bloom Post-Processing</span>
+          <input id="ctrl-bloom" type="checkbox" />
+        </label>
+
+        <div class="control-group">
+          <div class="control-label"><span>Bloom Strength</span><span class="val" id="val-bloom">0.65</span></div>
+          <input id="ctrl-bloom-strength" type="range" min="0.1" max="1.8" step="0.05" value="0.65" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>Key Light Intensity</span><span class="val" id="val-sun">2.2</span></div>
+          <input id="ctrl-sun" type="range" min="0" max="4" step="0.1" value="2.2" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-label">Scene Backdrop</div>
+          <div class="chip-grid cols-3" id="bg-chips">
+            <button class="chip active" type="button" data-bg="#090d1a">Deep Space</button>
+            <button class="chip" type="button" data-bg="#111827">Studio</button>
+            <button class="chip" type="button" data-bg="#170f2e">Nebula</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- LAB 3: SWARM & GALAXY -->
+      <section class="lab-pane" data-pane="swarm">
+        <p class="lab-blurb">
+          <strong>Mobile GPU Scaling.</strong> <code>InstancedMesh</code> draws hundreds of 3D objects in <em>1 draw call</em>, while <code>THREE.Points</code> renders thousands of particles smoothly on phones.
+        </p>
+
+        <div class="control-group">
+          <div class="control-label"><span>Instanced Crystals (1 Draw Call)</span><span class="val" id="val-instances">400</span></div>
+          <input id="ctrl-instances" type="range" min="50" max="1500" step="50" value="400" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>Galaxy Star Particles</span><span class="val" id="val-stars">4000</span></div>
+          <input id="ctrl-stars" type="range" min="500" max="12000" step="500" value="4000" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>Orbital Speed</span><span class="val" id="val-swarm-speed">1.0</span></div>
+          <input id="ctrl-swarm-speed" type="range" min="0" max="2.5" step="0.1" value="1.0" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>Wave Pulse Height</span><span class="val" id="val-swarm-wave">0.55</span></div>
+          <input id="ctrl-swarm-wave" type="range" min="0" max="1.5" step="0.05" value="0.55" />
+        </div>
+      </section>
+
+      <!-- LAB 4: CUSTOM GLSL SHADER -->
+      <section class="lab-pane" data-pane="shader">
+        <p class="lab-blurb">
+          <strong>Custom GLSL Shaders.</strong> Write vertex + fragment programs that run directly on your device's GPU for procedural ripples, plasma, and holograms.
+        </p>
+
+        <div class="control-group">
+          <div class="control-label">Shader Preset</div>
+          <div class="chip-grid cols-3" id="shader-chips">
+            <button class="chip active" type="button" data-shader="plasma">Plasma Core</button>
+            <button class="chip" type="button" data-shader="ripple">Ripple Orb</button>
+            <button class="chip" type="button" data-shader="cyber">Cyber Grid</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>Vertex Displacement</span><span class="val" id="val-shader-amp">0.22</span></div>
+          <input id="ctrl-shader-amp" type="range" min="0" max="0.5" step="0.02" value="0.22" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>Wave Frequency</span><span class="val" id="val-shader-freq">3.5</span></div>
+          <input id="ctrl-shader-freq" type="range" min="1" max="8" step="0.25" value="3.5" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>Animation Speed</span><span class="val" id="val-shader-speed">1.2</span></div>
+          <input id="ctrl-shader-speed" type="range" min="0" max="3" step="0.1" value="1.2" />
+        </div>
+      </section>
+
+      <div class="hint-footer">
+        1-finger / drag: Orbit • Pinch / wheel: Zoom • 2-finger: Pan • Tap object: Inspect
+      </div>
+    </div>
+  </aside>
+
+  <!-- THREE.JS FIELD GUIDE MODAL -->
+  <div id="guide-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+      <div class="modal-header">
+        <h2 id="guide-title">Three.js Field Guide</h2>
+        <button id="btn-close-guide" class="hud-btn" type="button">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="guide-card">
+          <h3>1. The 4 Core Building Blocks</h3>
+          <p>
+            Every Three.js app has a <code>Scene</code> (the 3D world), a <code>PerspectiveCamera</code> (your eyes), a <code>WebGLRenderer</code> (draws triangles onto a <code>&lt;canvas&gt;</code>), and <code>Mesh</code> objects built from <code>Geometry + Material</code>.
+          </p>
+        </div>
+        <div class="guide-card">
+          <h3>2. Procedural 3D Modeling (Modeler Tab)</h3>
+          <p>
+            Instead of downloading huge 3D files, Three.js can generate meshes mathematically in memory: <code>LatheGeometry</code> spins a 2D silhouette into a vase, <code>ExtrudeGeometry</code> gives 2D shapes 3D depth with bevels, <code>TubeGeometry</code> sweeps a circle along a 3D curve, and vertex buffers can deform terrains in real time.
+          </p>
+        </div>
+        <div class="guide-card">
+          <h3>3. PBR Materials, IBL &amp; Bloom (Lights Tab)</h3>
+          <p>
+            <code>MeshStandardMaterial</code> and <code>MeshPhysicalMaterial</code> simulate real-world physics using <em>Metalness</em> and <em>Roughness</em>. Combining them with <code>PMREMGenerator</code> + <code>RoomEnvironment</code> creates realistic studio reflections completely offline, while <code>EffectComposer</code> + <code>UnrealBloomPass</code> adds GPU post-processing glow.
+          </p>
+        </div>
+        <div class="guide-card">
+          <h3>4. High FPS on Phones (Swarm Tab)</h3>
+          <p>
+            Mobile GPUs dislike thousands of separate draw calls. <code>InstancedMesh</code> batches hundreds of animated 3D meshes into <strong>1 single draw call</strong>, and <code>Points</code> draws thousands of colored particles directly from typed <code>Float32Array</code> buffers. Watch the <code>draws</code> counter in the top bar!
+          </p>
+        </div>
+        <div class="guide-card">
+          <h3>5. Custom GPU Shaders (GLSL Shader Tab)</h3>
+          <p>
+            <code>ShaderMaterial</code> lets you run custom GLSL vertex and fragment code in parallel across every vertex and pixel on the GPU—ideal for water waves, force fields, and procedural holograms.
+          </p>
+        </div>
+        <div class="guide-card">
+          <h3>6. Raycasting &amp; .GLB Export</h3>
+          <p>
+            Tap or click any 3D object to fire a <code>Raycaster</code> from the camera through your finger/cursor and inspect its surface distance and normal. Click <strong>Export .GLB</strong> to serialize your procedural scene into an industry-standard binary glTF 3D model file offline!
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

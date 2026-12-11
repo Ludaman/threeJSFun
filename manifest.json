@@ -1,0 +1,17 @@
+{
+  "name": "Three.js Lab — Offline 3D Playground",
+  "short_name": "Three.js Lab",
+  "description": "Interactive offline-first Three.js playground showcasing 3D modeling, PBR materials, shadows, bloom, instancing, particles, shaders, and GLB export.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#090d1a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,666 @@
+import * as THREE from '../vendor/three/three.module.js';
+import { OrbitControls } from '../vendor/three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
+import { GLTFExporter } from '../vendor/three/addons/exporters/GLTFExporter.js';
+import { EffectComposer } from '../vendor/three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from '../vendor/three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from '../vendor/three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js';
+
+import {
+  buildGeometry,
+  buildMaterial,
+  createSwarmGroup,
+  createCustomShaderMesh
+} from './scenes.js';
+
+const canvas = document.getElementById('gl-canvas');
+const toastEl = document.getElementById('toast');
+const statFps = document.getElementById('stat-fps');
+const statCalls = document.getElementById('stat-calls');
+const statTris = document.getElementById('stat-tris');
+const offlineStatus = document.getElementById('offline-status');
+
+// App state
+const state = {
+  mode: 'modeler', // 'modeler' | 'lighting' | 'swarm' | 'shader'
+  paused: false,
+  shape: 'torusKnot',
+  matKind: 'standard',
+  color: '#38bdf8',
+  detail: 3,
+  metalness: 0.35,
+  roughness: 0.25,
+  wireframe: false,
+  autoSpin: true,
+
+  ibl: true,
+  shadows: true,
+  orbitLights: true,
+  bloom: false,
+  bloomStrength: 0.65,
+  sunIntensity: 2.2,
+  bgColor: '#090d1a',
+
+  instanceCount: 400,
+  starCount: 4000,
+  swarmSpeed: 1.0,
+  swarmWave: 0.55,
+
+  shaderMode: 0,
+  shaderAmp: 0.22,
+  shaderFreq: 3.5,
+  shaderSpeed: 1.2
+};
+
+// Renderer setup (capped pixel ratio for crisp & smooth phone performance)
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  powerPreference: 'high-performance'
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+
+// Scene & Camera
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(state.bgColor);
+scene.fog = new THREE.FogExp2(state.bgColor, 0.038);
+
+const camera = new THREE.PerspectiveCamera(
+  50,
+  window.innerWidth / window.innerHeight,
+  0.1,
+  100
+);
+camera.position.set(0, 2.2, 5.4);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 1.8;
+controls.maxDistance = 16;
+controls.target.set(0, 0.2, 0);
+controls.update();
+
+// Offline procedural IBL environment via PMREMGenerator + RoomEnvironment
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+const roomEnvTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environment = roomEnvTex;
+scene.environmentIntensity = 0.85;
+
+// Post-processing pipeline (UnrealBloomPass)
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  state.bloomStrength,
+  0.42,
+  0.72
+);
+const outputPass = new OutputPass();
+composer.addPass(renderPass);
+composer.addPass(bloomPass);
+composer.addPass(outputPass);
+
+// Lighting Rig
+const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x0f172a, 0.65);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xffffff, state.sunIntensity);
+sunLight.position.set(4.5, 6.5, 4.0);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(1024, 1024);
+sunLight.shadow.camera.near = 1;
+sunLight.shadow.camera.far = 20;
+sunLight.shadow.camera.left = -4;
+sunLight.shadow.camera.right = 4;
+sunLight.shadow.camera.top = 4;
+sunLight.shadow.camera.bottom = -4;
+sunLight.shadow.bias = -0.0005;
+scene.add(sunLight);
+
+const orbitLightRig = new THREE.Group();
+scene.add(orbitLightRig);
+
+function makeLightOrb(colorHex, intensity) {
+  const light = new THREE.PointLight(colorHex, intensity, 12, 1.5);
+  const bulb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.08, 12, 12),
+    new THREE.MeshBasicMaterial({ color: colorHex })
+  );
+  light.add(bulb);
+  return light;
+}
+
+const pinkLight = makeLightOrb(0xf472b6, 6);
+const cyanLight = makeLightOrb(0x38bdf8, 6);
+const goldLight = makeLightOrb(0xfbbf24, 5);
+orbitLightRig.add(pinkLight, cyanLight, goldLight);
+
+// Stage Floor + Grid (visible in Modeler & Lighting tabs)
+const stageGroup = new THREE.Group();
+stageGroup.name = 'StageEnvironment';
+const floor = new THREE.Mesh(
+  new THREE.CircleGeometry(6.5, 64),
+  new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    roughness: 0.78,
+    metalness: 0.15
+  })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = -1.65;
+floor.receiveShadow = true;
+floor.name = 'StageFloor';
+stageGroup.add(floor);
+
+const grid = new THREE.GridHelper(12, 24, 0x334155, 0x1e293b);
+grid.position.y = -1.64;
+grid.material.transparent = true;
+grid.material.opacity = 0.55;
+stageGroup.add(grid);
+scene.add(stageGroup);
+
+// Active Modeler Group (Hero Mesh + Orbiting Interactive Satellites)
+const modelerGroup = new THREE.Group();
+modelerGroup.name = 'ModelerSubject';
+scene.add(modelerGroup);
+
+let heroObject = null;
+const satellites = [];
+const satGeom = new THREE.DodecahedronGeometry(0.22, 0);
+const satColors = ['#38bdf8', '#f472b6', '#34d399', '#fbbf24'];
+for (let i = 0; i < 4; i++) {
+  const satMat = new THREE.MeshStandardMaterial({
+    color: satColors[i],
+    metalness: 0.45,
+    roughness: 0.25,
+    emissive: satColors[i],
+    emissiveIntensity: 0.18
+  });
+  const sat = new THREE.Mesh(satGeom, satMat);
+  sat.name = `SatelliteOrb_${i + 1}`;
+  sat.castShadow = true;
+  sat.receiveShadow = true;
+  sat.userData.pulse = 0;
+  satellites.push(sat);
+  modelerGroup.add(sat);
+}
+
+// Swarm & Shader Groups
+let swarmData = null;
+const shaderData = createCustomShaderMesh();
+shaderData.mesh.visible = false;
+scene.add(shaderData.mesh);
+
+function rebuildHeroMesh() {
+  if (heroObject) {
+    modelerGroup.remove(heroObject);
+    heroObject.geometry.dispose();
+    heroObject.material.dispose();
+    heroObject = null;
+  }
+
+  const geom = buildGeometry(state.shape, state.detail);
+  const mat = buildMaterial(state.matKind, {
+    color: state.color,
+    metalness: state.metalness,
+    roughness: state.roughness,
+    wireframe: state.wireframe,
+    doubleSided: state.shape === 'terrain'
+  });
+
+  if (state.matKind === 'points') {
+    heroObject = new THREE.Points(geom, mat);
+  } else {
+    heroObject = new THREE.Mesh(geom, mat);
+    heroObject.castShadow = true;
+    heroObject.receiveShadow = true;
+  }
+
+  heroObject.name = `Hero_${state.shape}`;
+  heroObject.position.y = 0.15;
+  heroObject.userData.pulse = 0;
+  modelerGroup.add(heroObject);
+}
+
+function rebuildSwarm() {
+  if (swarmData) {
+    scene.remove(swarmData.group);
+    swarmData.instanced.geometry.dispose();
+    swarmData.instanced.material.dispose();
+    swarmData.stars.geometry.dispose();
+    swarmData.stars.material.dispose();
+    swarmData = null;
+  }
+
+  swarmData = createSwarmGroup(state.instanceCount, state.starCount);
+  swarmData.group.visible = state.mode === 'swarm';
+  scene.add(swarmData.group);
+}
+
+function applyLightingSettings() {
+  scene.environment = state.ibl ? roomEnvTex : null;
+  sunLight.intensity = state.sunIntensity;
+  sunLight.castShadow = state.shadows;
+  renderer.shadowMap.enabled = state.shadows;
+  orbitLightRig.visible = state.orbitLights && state.mode !== 'shader';
+  bloomPass.strength = state.bloomStrength;
+  scene.background.set(state.bgColor);
+  scene.fog.color.set(state.bgColor);
+}
+
+function syncModeVisibility() {
+  const isModelOrLight = state.mode === 'modeler' || state.mode === 'lighting';
+  modelerGroup.visible = isModelOrLight;
+  stageGroup.visible = isModelOrLight;
+  if (swarmData) swarmData.group.visible = state.mode === 'swarm';
+  shaderData.mesh.visible = state.mode === 'shader';
+  orbitLightRig.visible = state.orbitLights && state.mode !== 'shader';
+}
+
+// Toast helper
+let toastTimer = null;
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastEl.classList.remove('visible');
+  }, 2800);
+}
+
+// Raycaster (tap / click without dragging to inspect 3D objects)
+const raycaster = new THREE.Raycaster();
+const pointerDownPos = new THREE.Vector2();
+const pointerNDC = new THREE.Vector2();
+
+canvas.addEventListener('pointerdown', (e) => {
+  pointerDownPos.set(e.clientX, e.clientY);
+});
+
+canvas.addEventListener('pointerup', (e) => {
+  const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+  if (moved > 7) return; // Ignore orbit drag gestures
+
+  const rect = canvas.getBoundingClientRect();
+  pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+  raycaster.setFromCamera(pointerNDC, camera);
+
+  const targets = [];
+  if (state.mode === 'modeler' || state.mode === 'lighting') {
+    if (heroObject) targets.push(heroObject);
+    targets.push(...satellites, floor);
+  } else if (state.mode === 'shader') {
+    targets.push(shaderData.mesh);
+  } else if (state.mode === 'swarm' && swarmData) {
+    targets.push(swarmData.instanced);
+  }
+
+  const hits = raycaster.intersectObjects(targets, false);
+  if (hits.length === 0) return;
+
+  const hit = hits[0];
+  const obj = hit.object;
+  if (obj.userData && typeof obj.userData.pulse === 'number') {
+    obj.userData.pulse = 1.0;
+  }
+
+  const normalStr = hit.face
+    ? ` • normal (${hit.face.normal.x.toFixed(2)}, ${hit.face.normal.y.toFixed(2)}, ${hit.face.normal.z.toFixed(2)})`
+    : '';
+  const extra = hit.instanceId !== undefined ? ` #${hit.instanceId}` : '';
+  showToast(`Raycast hit: ${obj.name}${extra} @ ${hit.distance.toFixed(2)}m${normalStr}`);
+});
+
+// Export current 3D model as binary .GLB offline
+async function exportCurrentGLB() {
+  const exporter = new GLTFExporter();
+  let exportTarget = modelerGroup;
+  let tempMesh = null;
+
+  if (state.mode === 'swarm' && swarmData) {
+    exportTarget = swarmData.group;
+  } else if (state.mode === 'shader') {
+    tempMesh = new THREE.Mesh(
+      shaderData.mesh.geometry,
+      new THREE.MeshStandardMaterial({ color: state.color, metalness: 0.4, roughness: 0.25 })
+    );
+    tempMesh.name = 'ShaderOrbExport';
+    exportTarget = tempMesh;
+  }
+
+  try {
+    const buffer = await exporter.parseAsync(exportTarget, { binary: true });
+    const blob = new Blob([buffer], { type: 'model/gltf-binary' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `threejs-lab-${state.mode}.glb`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Exported threejs-lab-${state.mode}.glb offline!`);
+  } catch (err) {
+    showToast(`GLB export failed: ${err.message}`);
+  } finally {
+    if (tempMesh) tempMesh.material.dispose();
+  }
+}
+
+// UI Binding Helpers
+function wireChipGroup(containerId, attr, onSelect) {
+  const container = document.getElementById(containerId);
+  container.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-' + attr + ']');
+    if (!btn) return;
+    container.querySelectorAll('.chip, .swatch').forEach((el) => el.classList.remove('active'));
+    btn.classList.add('active');
+    onSelect(btn.dataset[attr]);
+  });
+}
+
+// Mode tabs
+document.querySelectorAll('.tab-btn').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach((t) => {
+      t.classList.remove('active');
+      t.setAttribute('aria-selected', 'false');
+    });
+    tab.classList.add('active');
+    tab.setAttribute('aria-selected', 'true');
+
+    state.mode = tab.dataset.mode;
+    document.querySelectorAll('.lab-pane').forEach((pane) => {
+      pane.classList.toggle('active', pane.dataset.pane === state.mode);
+    });
+    syncModeVisibility();
+  });
+});
+
+// Collapse dock
+const dock = document.getElementById('control-dock');
+const collapseBtn = document.getElementById('btn-collapse');
+collapseBtn.addEventListener('click', () => {
+  const collapsed = dock.classList.toggle('collapsed');
+  collapseBtn.textContent = collapsed ? '▴' : '▾';
+  collapseBtn.setAttribute('aria-expanded', String(!collapsed));
+});
+
+// Top HUD buttons
+document.getElementById('btn-reset-cam').addEventListener('click', () => {
+  camera.position.set(0, 2.2, 5.4);
+  controls.target.set(0, 0.2, 0);
+  controls.update();
+  showToast('Camera reset');
+});
+
+const pauseBtn = document.getElementById('btn-pause');
+pauseBtn.addEventListener('click', () => {
+  state.paused = !state.paused;
+  pauseBtn.textContent = state.paused ? 'Resume' : 'Pause';
+  pauseBtn.classList.toggle('active', state.paused);
+});
+
+document.getElementById('btn-export-glb').addEventListener('click', exportCurrentGLB);
+
+const guideModal = document.getElementById('guide-modal');
+document.getElementById('btn-guide').addEventListener('click', () => {
+  guideModal.hidden = false;
+});
+document.getElementById('btn-close-guide').addEventListener('click', () => {
+  guideModal.hidden = true;
+});
+guideModal.addEventListener('click', (e) => {
+  if (e.target === guideModal) guideModal.hidden = true;
+});
+
+// Modeler controls
+wireChipGroup('shape-chips', 'shape', (val) => {
+  state.shape = val;
+  rebuildHeroMesh();
+});
+wireChipGroup('material-chips', 'mat', (val) => {
+  state.matKind = val;
+  rebuildHeroMesh();
+});
+wireChipGroup('color-swatches', 'color', (val) => {
+  state.color = val;
+  rebuildHeroMesh();
+});
+
+function bindRange(id, valId, onChange) {
+  const input = document.getElementById(id);
+  const out = document.getElementById(valId);
+  input.addEventListener('input', () => {
+    out.textContent = input.value;
+    onChange(parseFloat(input.value));
+  });
+}
+
+bindRange('ctrl-detail', 'val-detail', (v) => {
+  state.detail = v;
+  rebuildHeroMesh();
+});
+bindRange('ctrl-metal', 'val-metal', (v) => {
+  state.metalness = v;
+  if (heroObject && heroObject.material && 'metalness' in heroObject.material) {
+    heroObject.material.metalness = v;
+  }
+});
+bindRange('ctrl-rough', 'val-rough', (v) => {
+  state.roughness = v;
+  if (heroObject && heroObject.material && 'roughness' in heroObject.material) {
+    heroObject.material.roughness = v;
+  }
+});
+
+document.getElementById('ctrl-wireframe').addEventListener('change', (e) => {
+  state.wireframe = e.target.checked;
+  if (heroObject && heroObject.material && 'wireframe' in heroObject.material) {
+    heroObject.material.wireframe = state.wireframe;
+  }
+});
+document.getElementById('ctrl-spin').addEventListener('change', (e) => {
+  state.autoSpin = e.target.checked;
+});
+
+// Lighting & Bloom controls
+document.getElementById('ctrl-ibl').addEventListener('change', (e) => {
+  state.ibl = e.target.checked;
+  applyLightingSettings();
+});
+document.getElementById('ctrl-shadows').addEventListener('change', (e) => {
+  state.shadows = e.target.checked;
+  applyLightingSettings();
+});
+document.getElementById('ctrl-orbit-lights').addEventListener('change', (e) => {
+  state.orbitLights = e.target.checked;
+  applyLightingSettings();
+});
+document.getElementById('ctrl-bloom').addEventListener('change', (e) => {
+  state.bloom = e.target.checked;
+});
+bindRange('ctrl-bloom-strength', 'val-bloom', (v) => {
+  state.bloomStrength = v;
+  bloomPass.strength = v;
+});
+bindRange('ctrl-sun', 'val-sun', (v) => {
+  state.sunIntensity = v;
+  sunLight.intensity = v;
+});
+wireChipGroup('bg-chips', 'bg', (val) => {
+  state.bgColor = val;
+  applyLightingSettings();
+});
+
+// Swarm controls
+bindRange('ctrl-instances', 'val-instances', (v) => {
+  state.instanceCount = v;
+  rebuildSwarm();
+});
+bindRange('ctrl-stars', 'val-stars', (v) => {
+  state.starCount = v;
+  rebuildSwarm();
+});
+bindRange('ctrl-swarm-speed', 'val-swarm-speed', (v) => {
+  state.swarmSpeed = v;
+});
+bindRange('ctrl-swarm-wave', 'val-swarm-wave', (v) => {
+  state.swarmWave = v;
+});
+
+// Shader controls
+wireChipGroup('shader-chips', 'shader', (val) => {
+  const map = { plasma: 0, ripple: 1, cyber: 2 };
+  state.shaderMode = map[val] ?? 0;
+  shaderData.uniforms.uMode.value = state.shaderMode;
+});
+bindRange('ctrl-shader-amp', 'val-shader-amp', (v) => {
+  state.shaderAmp = v;
+  shaderData.uniforms.uAmp.value = v;
+});
+bindRange('ctrl-shader-freq', 'val-shader-freq', (v) => {
+  state.shaderFreq = v;
+  shaderData.uniforms.uFreq.value = v;
+});
+bindRange('ctrl-shader-speed', 'val-shader-speed', (v) => {
+  state.shaderSpeed = v;
+});
+
+// Resize handler
+window.addEventListener('resize', () => {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+  bloomPass.setSize(w, h);
+});
+
+// Initialize scene objects
+rebuildHeroMesh();
+rebuildSwarm();
+applyLightingSettings();
+syncModeVisibility();
+
+// Animation Loop & Live Stats
+const clock = new THREE.Clock();
+const dummy = new THREE.Object3D();
+let simTime = 0;
+let frameCounter = 0;
+let fpsAccum = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (!state.paused) {
+    simTime += dt;
+  }
+
+  // Orbiting point lights
+  pinkLight.position.set(Math.cos(simTime * 0.9) * 3.0, 1.1 + Math.sin(simTime * 1.4) * 0.5, Math.sin(simTime * 0.9) * 3.0);
+  cyanLight.position.set(Math.cos(simTime * 0.9 + 2.1) * 3.0, 0.8 + Math.cos(simTime * 1.2) * 0.6, Math.sin(simTime * 0.9 + 2.1) * 3.0);
+  goldLight.position.set(Math.cos(simTime * 0.9 + 4.2) * 2.6, 1.4, Math.sin(simTime * 0.9 + 4.2) * 2.6);
+
+  // Modeler & Lighting animations
+  if (heroObject && modelerGroup.visible) {
+    if (state.autoSpin && !state.paused) {
+      heroObject.rotation.y += dt * 0.45;
+      heroObject.rotation.x = Math.sin(simTime * 0.4) * 0.12;
+    }
+    if (heroObject.userData.pulse > 0) {
+      heroObject.userData.pulse = Math.max(0, heroObject.userData.pulse - dt * 2.5);
+    }
+    const pulseScale = 1 + Math.sin(heroObject.userData.pulse * Math.PI) * 0.16;
+    heroObject.scale.setScalar(pulseScale);
+
+    satellites.forEach((sat, idx) => {
+      const a = simTime * 0.75 + (idx * Math.PI) / 2;
+      sat.position.set(
+        Math.cos(a) * 2.35,
+        0.15 + Math.sin(simTime * 1.6 + idx) * 0.45,
+        Math.sin(a) * 2.35
+      );
+      sat.rotation.y += dt * 1.1;
+      if (sat.userData.pulse > 0) {
+        sat.userData.pulse = Math.max(0, sat.userData.pulse - dt * 2.5);
+      }
+      sat.scale.setScalar(1 + Math.sin(sat.userData.pulse * Math.PI) * 0.5);
+    });
+  }
+
+  // Swarm & Galaxy animations
+  if (swarmData && swarmData.group.visible) {
+    const inst = swarmData.instanced;
+    const seeds = inst.userData.seeds;
+    const count = inst.count;
+    for (let i = 0; i < count; i++) {
+      const baseAngle = seeds[i * 4];
+      const radius = seeds[i * 4 + 1];
+      const yOffset = seeds[i * 4 + 2];
+      const scale = seeds[i * 4 + 3];
+      const angle = baseAngle + simTime * state.swarmSpeed * (1.2 / (0.6 + radius * 0.35));
+      const y = yOffset + Math.sin(simTime * 2.2 + radius * 1.5) * state.swarmWave;
+
+      dummy.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+      dummy.rotation.set(simTime + i * 0.05, angle, 0);
+      dummy.scale.setScalar(scale);
+      dummy.updateMatrix();
+      inst.setMatrixAt(i, dummy.matrix);
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    swarmData.stars.rotation.y = simTime * 0.08 * state.swarmSpeed;
+  }
+
+  // Shader Orb animation
+  if (shaderData.mesh.visible) {
+    shaderData.uniforms.uTime.value = simTime * state.shaderSpeed;
+    shaderData.mesh.rotation.y = simTime * 0.25;
+  }
+
+  controls.update();
+
+  if (state.bloom) {
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
+
+  // Update FPS / Draw Calls / Triangles HUD twice per second
+  frameCounter++;
+  fpsAccum += dt;
+  if (fpsAccum >= 0.4) {
+    const fps = Math.round(frameCounter / fpsAccum);
+    statFps.textContent = String(fps);
+    statCalls.textContent = String(renderer.info.render.calls);
+    statTris.textContent = renderer.info.render.triangles.toLocaleString();
+    frameCounter = 0;
+    fpsAccum = 0;
+  }
+}
+
+animate();
+
+// Register offline Service Worker
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register('./sw.js')
+      .then(() => {
+        offlineStatus.textContent = 'Offline Cached • WebGL';
+      })
+      .catch(() => {
+        // Fine when opened without SW scope
+      });
+  });
+}
