@@ -1,6 +1,35 @@
-# Three.js Lab — Offline 3D Playground
+# Three.js Lab — Offline 3D Playground & Mini-Games
 
-A zero-CDN, zero-bundler, offline-first Three.js playground designed for exploring 3D graphics in the browser on both desktop and mobile phones.
+A zero-CDN, zero-bundler, offline-first Three.js playground and mini-game lab built for both desktop and mobile browsers (and ready for **GitHub Pages**).
+
+## Live Features
+
+### 1. Modeler
+- **Procedural Geometry:** `TorusKnotGeometry`, `IcosahedronGeometry` (Crystal), `LatheGeometry` (Vase), `ExtrudeGeometry` (Beveled Star), `TubeGeometry` (Spiral Loop), and vertex-displaced Wave Terrain.
+- **Materials:** `MeshStandardMaterial` (PBR), `MeshPhysicalMaterial` (Clearcoat & Iridescence), `MeshToonMaterial`, `MeshNormalMaterial`, Hologram Wireframe, and `PointsMaterial`.
+- **Interactive Raycasting:** Tap or click any 3D object to inspect hit distance and surface normal.
+- **`.GLB` Export:** Export your procedural 3D scene directly to a binary `.glb` model offline via `GLTFExporter`.
+
+### 2. Lights & Bloom
+- **Offline Studio IBL:** Procedural reflections via `PMREMGenerator` + `RoomEnvironment` (no external HDRIs required).
+- **Real-Time Shadows & Orbiting Lights:** `PCFSoftShadowMap` shadows and animated colored `PointLight`s.
+- **Post-Processing:** Toggle GPU `UnrealBloomPass` via `EffectComposer` + `OutputPass`.
+
+### 3. Swarm (Mobile GPU Scaling)
+- **`InstancedMesh`:** Animate 50–1,500 3D crystals in a single draw call.
+- **`THREE.Points` Galaxy:** Render 500–12,000 vertex-colored spiral particles.
+- **Live Telemetry:** Watch FPS, draw calls, and triangle counts update live from `renderer.info.render`.
+
+### 4. GLSL Shader
+- Custom `ShaderMaterial` with GPU vertex displacement and Fresnel rim glow (`Plasma Core`, `Ripple Orb`, and `Cyber Grid`).
+
+### 5. Mini-Games
+Three playable, self-contained 3D mini-games in [`js/games.js`](js/games.js) showing common Three.js game patterns:
+- **Star Runner:** 3-lane endless dodger using `THREE.Group` banking, `FogExp2`, scrolling `GridHelper`, and `Box3` collision.
+- **Orb Blaster:** 3D target shooter using `Raycaster` tap/click picking and `THREE.Points` burst particles.
+- **Marble Tilt:** Roll-a-ball collector using `rotateOnWorldAxis`, real-time shadows, and `camera.position.lerp` follow.
+
+---
 
 ## Run Locally
 
@@ -8,7 +37,7 @@ A zero-CDN, zero-bundler, offline-first Three.js playground designed for explori
 npm run serve:local
 ```
 
-Then open `http://127.0.0.1:8766/` in your browser.
+Open `http://127.0.0.1:8766/` in your browser.
 
 To test from a phone on the same Wi-Fi network:
 
@@ -16,11 +45,17 @@ To test from a phone on the same Wi-Fi network:
 node serve-local.js --lan
 ```
 
-## Capabilities Included
+## GitHub Pages Setup
 
-- **Procedural 3D Modeling** (`TorusKnotGeometry`, `IcosahedronGeometry`, `LatheGeometry`, `ExtrudeGeometry`, `TubeGeometry`, and vertex-displaced wave terrain)
-- **PBR & Stylized Materials** (`MeshStandardMaterial`, `MeshPhysicalMaterial` with clearcoat & iridescence, `MeshToonMaterial`, `MeshNormalMaterial`, wireframe, and point clouds)
-- **Offline Studio Lighting & Bloom** (`PMREMGenerator` + `RoomEnvironment`, `PCFSoftShadowMap` shadows, orbiting colored `PointLight`s, and `EffectComposer` + `UnrealBloomPass`)
-- **Mobile GPU Scaling** (`InstancedMesh` batching up to 1,500 3D crystals into 1 draw call + `THREE.Points` spiral galaxy up to 12,000 stars)
-- **Custom GLSL Shaders** (`ShaderMaterial` vertex displacement + Fresnel plasma/ripple/cyber fragment shaders)
-- **Touch Orbit, Raycasting & `.GLB` Export** (`OrbitControls`, `Raycaster` tap-to-inspect, and `GLTFExporter` binary `.glb` download)
+All asset paths, ES module imports, and Service Worker caches use relative paths (with `.nojekyll` included), so the repository can be served directly from the `main` branch root (`/(root)`) in **Settings → Pages**.
+
+## Project Structure
+
+- `index.html` — App shell, strict `'self'` CSP, HUD, and interactive control dock
+- `styles.css` — Responsive glassmorphic UI for desktop and mobile touch
+- `js/app.js` — `WebGLRenderer`, `OrbitControls`, `EffectComposer`, `Raycaster`, `GLTFExporter`, and animation loop
+- `js/scenes.js` — Procedural geometries, materials, instanced swarm, and GLSL shaders
+- `js/games.js` — `Star Runner`, `Orb Blaster`, and `Marble Tilt` mini-games
+- `vendor/three/` — Locally vendored Three.js `v0.187.0` core + addons (no CDN needed)
+- `manifest.json` & `sw.js` — Offline PWA manifest and Service Worker cache
+- `serve-local.js` — Lightweight local Node static server
