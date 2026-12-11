@@ -54,18 +54,35 @@ const state = {
   shaderSpeed: 1.2
 };
 
-// Renderer setup (capped pixel ratio for crisp & smooth phone performance)
+// Renderer setup (smart DPR cap keeps large desktop viewports smooth while phones stay sharp)
+function getTargetPixelRatio() {
+  const dpr = window.devicePixelRatio || 1;
+  const cssPixels = window.innerWidth * window.innerHeight;
+  if (cssPixels > 1200000) return Math.min(dpr, 1.25);
+  return Math.min(dpr, 2);
+}
+
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: true,
   powerPreference: 'high-performance'
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(getTargetPixelRatio());
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
+
+// Detect software WebGL fallback (common reason a PC runs at ~20 FPS vs 60 FPS on phone)
+const glCtx = renderer.getContext();
+const debugExt = glCtx.getExtension('WEBGL_debug_renderer_info');
+if (debugExt) {
+  const gpuName = String(glCtx.getParameter(debugExt.UNMASKED_RENDERER_WEBGL) || '');
+  if (/SwiftShader|Basic Render|llvmpipe|Software/i.test(gpuName)) {
+    offlineStatus.textContent = 'Software WebGL (Enable GPU Accel)';
+  }
+}
 
 // Scene & Camera
 const scene = new THREE.Scene();
@@ -90,7 +107,10 @@ controls.update();
 
 // Offline procedural IBL environment via PMREMGenerator + RoomEnvironment
 const pmremGenerator = new THREE.PMREMGenerator(renderer);
-const roomEnvTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+const roomEnv = new RoomEnvironment();
+const roomEnvTex = pmremGenerator.fromScene(roomEnv, 0.04).texture;
+roomEnv.dispose();
+pmremGenerator.dispose();
 scene.environment = roomEnvTex;
 scene.environmentIntensity = 0.85;
 
@@ -608,6 +628,7 @@ window.addEventListener('resize', () => {
   const h = window.innerHeight;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  renderer.setPixelRatio(getTargetPixelRatio());
   renderer.setSize(w, h);
   composer.setSize(w, h);
   bloomPass.setSize(w, h);

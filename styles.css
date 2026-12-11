@@ -1,7 +1,7 @@
 :root {
   --bg: #090d1a;
-  --panel: rgba(13, 19, 38, 0.82);
-  --panel-border: rgba(148, 163, 184, 0.22);
+  --panel: rgba(13, 19, 38, 0.92);
+  --panel-border: rgba(148, 163, 184, 0.24);
   --text: #f1f5f9;
   --muted: #94a3b8;
   --accent: #38bdf8;
@@ -74,7 +74,6 @@ body {
   background: var(--panel);
   border: 1px solid var(--panel-border);
   border-radius: 14px;
-  backdrop-filter: blur(12px);
 }
 
 .brand-logo {
@@ -121,7 +120,6 @@ body {
   background: var(--panel);
   border: 1px solid var(--panel-border);
   border-radius: 999px;
-  backdrop-filter: blur(12px);
   font-variant-numeric: tabular-nums;
   font-size: 12px;
 }
@@ -146,7 +144,6 @@ body {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  backdrop-filter: blur(12px);
   transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
 }
 
@@ -177,7 +174,6 @@ body {
   border-radius: 999px;
   font-size: 12px;
   color: #e2e8f0;
-  backdrop-filter: blur(10px);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.2s ease, transform 0.2s ease;
@@ -199,21 +195,20 @@ body {
   left: max(10px, env(safe-area-inset-left));
   bottom: max(10px, env(safe-area-inset-bottom));
   z-index: 12;
-  width: min(360px, calc(100vw - 20px));
+  width: min(390px, calc(100vw - 20px));
   max-height: 62dvh;
   display: flex;
   flex-direction: column;
   background: var(--panel);
   border: 1px solid var(--panel-border);
   border-radius: var(--radius);
-  backdrop-filter: blur(14px);
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
   overflow: hidden;
 }
 
 .dock-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 6px;
   padding: 8px 10px;
@@ -222,13 +217,8 @@ body {
 
 .mode-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.mode-tabs::-webkit-scrollbar {
-  display: none;
 }
 
 .tab-btn {
@@ -236,7 +226,7 @@ body {
   border: 1px solid transparent;
   background: transparent;
   color: var(--muted);
-  padding: 6px 10px;
+  padding: 5px 9px;
   border-radius: 10px;
   font-size: 12px;
   font-weight: 600;
