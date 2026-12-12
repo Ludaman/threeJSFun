@@ -12,9 +12,9 @@ import {
   buildMaterial,
   createSwarmGroup,
   createCustomShaderMesh
-} from './scenes.js?v=1.0.16';
-import { createGameManager } from './games.js?v=1.0.16';
-import { createTowerSim } from './tower-sim.js?v=1.0.16';
+} from './scenes.js?v=1.0.17';
+import { createGameManager } from './games.js?v=1.0.17';
+import { createTowerSim } from './tower-sim.js?v=1.0.17';
 
 const canvas = document.getElementById('gl-canvas');
 const toastEl = document.getElementById('toast');

@@ -128,12 +128,15 @@ export function buildGisGroup(geojson, halfMeters) {
 
   const buildingGeoms = [];
   const waterPolyGeoms = [];
+  const aeroPolyGeoms = [];
   const roadSegments = [];
   const waterSegments = [];
+  const aeroCenterSegments = [];
 
   let buildingCount = 0;
   let roadCount = 0;
   let waterCount = 0;
+  let aeroCount = 0;
 
   const pushPolygonRings = (rings, targetList, height) => {
     const outer = rings[0];
@@ -190,6 +193,45 @@ export function buildGisGroup(geojson, halfMeters) {
     return added;
   };
 
+  const pushAeroRibbon = (coords, widthMeters) => {
+    let added = false;
+    const hw = widthMeters / 2;
+    for (let i = 0; i < coords.length - 1; i++) {
+      const [x0, z0] = toMeters(coords[i]);
+      const [x1, z1] = toMeters(coords[i + 1]);
+      const clipped = clipSegment(x0, z0, x1, z1, halfMeters);
+      if (!clipped) continue;
+      const [ax, az, bx, bz] = clipped;
+      aeroCenterSegments.push(ax, 0, az, bx, 0, bz);
+
+      const dx = bx - ax;
+      const dz = bz - az;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.1) continue;
+      const nx = (-dz / len) * hw;
+      const nz = (dx / len) * hw;
+
+      const geom = new THREE.BufferGeometry();
+      const verts = new Float32Array([
+        ax + nx, 0, az + nz,
+        ax - nx, 0, az - nz,
+        bx + nx, 0, bz + nz,
+        bx + nx, 0, bz + nz,
+        ax - nx, 0, az - nz,
+        bx - nx, 0, bz - nz
+      ]);
+      const norms = new Float32Array([
+        0, 1, 0, 0, 1, 0, 0, 1, 0,
+        0, 1, 0, 0, 1, 0, 0, 1, 0
+      ]);
+      geom.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+      geom.setAttribute('normal', new THREE.BufferAttribute(norms, 3));
+      aeroPolyGeoms.push(geom);
+      added = true;
+    }
+    return added;
+  };
+
   for (const f of geojson.features || []) {
     if (!f.geometry || !f.geometry.coordinates) continue;
     const props = f.properties || {};
@@ -233,6 +275,30 @@ export function buildGisGroup(geojson, halfMeters) {
           if (pushLineCoords(line, roadSegments)) any = true;
         }
         if (any) roadCount++;
+      }
+    } else if (props.aeroway) {
+      const aeroKind = props.aeroway;
+      const parsedW = parseFloat(String(props.width || ''));
+      const ribbonW = Number.isFinite(parsedW) && parsedW > 0
+        ? parsedW
+        : aeroKind === 'runway' ? 46 : aeroKind === 'taxiway' ? 18 : 12;
+
+      if (type === 'Polygon') {
+        if (pushPolygonRings(coordinates, aeroPolyGeoms, 0)) aeroCount++;
+      } else if (type === 'MultiPolygon') {
+        let any = false;
+        for (const poly of coordinates) {
+          if (pushPolygonRings(poly, aeroPolyGeoms, 0)) any = true;
+        }
+        if (any) aeroCount++;
+      } else if (type === 'LineString') {
+        if (pushAeroRibbon(coordinates, ribbonW)) aeroCount++;
+      } else if (type === 'MultiLineString') {
+        let any = false;
+        for (const line of coordinates) {
+          if (pushAeroRibbon(line, ribbonW)) any = true;
+        }
+        if (any) aeroCount++;
       }
     }
   }
@@ -290,6 +356,32 @@ export function buildGisGroup(geojson, halfMeters) {
     group.add(wLines);
   }
 
+  const mergedAero = mergeSimpleGeometries(aeroPolyGeoms);
+  if (mergedAero) {
+    const aeroMesh = new THREE.Mesh(
+      mergedAero,
+      new THREE.MeshStandardMaterial({
+        color: 0x475569,
+        roughness: 0.85,
+        metalness: 0.1,
+        side: THREE.DoubleSide
+      })
+    );
+    aeroMesh.position.y = 0.25;
+    group.add(aeroMesh);
+  }
+
+  if (aeroCenterSegments.length > 0) {
+    const aGeom = new THREE.BufferGeometry();
+    aGeom.setAttribute('position', new THREE.Float32BufferAttribute(aeroCenterSegments, 3));
+    const aLines = new THREE.LineSegments(
+      aGeom,
+      new THREE.LineBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.9 })
+    );
+    aLines.position.y = 0.29;
+    group.add(aLines);
+  }
+
   return {
     group,
     buildingsMesh,
@@ -297,6 +389,7 @@ export function buildGisGroup(geojson, halfMeters) {
       buildings: buildingCount,
       roads: roadCount,
       water: waterCount,
+      aeroways: aeroCount,
       centerLat: lat0,
       centerLon: lon0
     }
