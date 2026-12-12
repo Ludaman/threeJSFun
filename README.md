@@ -33,13 +33,17 @@ Four playable, self-contained 3D mini-games in [`js/games.js`](js/games.js) show
 - **Robo Walk:** Jointed 3D character walker using hierarchical limb pivot `Group`s (`hips → thigh → knee → shin`, `shoulder → elbow`) and a procedural opposite-phase walk cycle.
 
 ### 6. Tower Sim (3D Tower Defense & Sensor Sandbox)
-- **Real 3D GIS Map Underlay:** Bundled with [`maps/rome.geojson`](maps/rome.geojson) (`js/gis-layer.js`) rendered at true 1:1 meter scale—666 extruded 3D buildings, 660 roads, and 16 waterways inside the 1-mile base—plus a **Load `.geojson`** picker and an optional **Buildings Block Radar** line-of-sight toggle.
-- Drag-and-drop (or tap-to-place, or press **`D`** Defender / **`A`** Attacker / **`B`** Base Point at mouse cursor, **`C`** to copy selected unit, **`Space`** to Play/Pause, **`Delete`** to remove selected).
-- **Move & Customize Individual Units:** Click or drag any Defender, Attacker, or Base Point on the 3D arena to reposition it and edit its own unique stats—including per-attacker **Altitude** (`5–120 m`), **Speed**, and **Target Priority List** across specific Bases and Defenders.
-- Mix four tower weapon types: **Laser** (instant 1-hit beam), **Cone Pulse** (3D AoE shockwave cone), **Scattergun** (5-pellet spread burst), and **Missile** (homing 3D interceptor missiles).
-- Scale & customize: **Base Size** (`500 m` up to `16,000 m` / `~10 miles` wide—showing all `1,469` buildings of Rome, NY—with a `1,000 m` 3D scale bar and `~3 ft` units that adapt visually across full zoom), **Tower Fire Rate**, **Flyer Speed** (`m/s` + `mph`), **Flyer Altitude**, and **Sensor Range** (`50–2,500 m`).
-- **3D Measuring Stick:** Hold **Middle-Mouse** and drag anywhere on the map (or toggle **📏 Measure** for touch/trackpad) to measure exact distance in meters, feet, and miles plus estimated flight ETA.
-- **Save & Recall Scenarios (`localStorage`):** Save any custom Base/Tower/Attacker layout (including per-unit weapons, altitudes, speeds, and priority lists) to browser local memory and recall or replay it anytime.
+- **Three Separate UI Windows:** Standalone **Mode Selector** bar at top-left, **Sim & Map Controls** on the left (spawn palette, simulation speed `0.5×–4×`, scale, GIS controls, scenario saves), and a dedicated **Unit Config** window on the right for Defender, Attacker, GPS Jammer, and Base settings.
+- **Real 3D GIS Map Underlay:** Bundled with [`maps/rome.geojson`](maps/rome.geojson) (`js/gis-layer.js`) rendered at true 1:1 meter scale (buildings, roads, waterways, and runways/taxiways), plus a **Load `.geojson`** picker and an optional **Buildings Block Radar** line-of-sight toggle.
+- **Interactive Placement & Hotkeys:** Drag-and-drop (or tap-to-place, or press **`D`** Defender / **`A`** Attacker / **`J`** GPS Jammer / **`B`** Base Point at mouse cursor, **`C`** to copy selected unit, **`Space`** to Play/Pause, **`Delete`** to remove selected).
+- **GPS Jammers & Guidance Modes:** Place **GPS Jammers** with configurable radius (`50–2,500 m`) and effectiveness (`10–100%`). Drones can be **GPS-Guided** (lose target tracking and drift off-course while jammed, regaining lock if they exit) or **INS/Autonomous**.
+- **Realistic Weapon & Turret Dynamics:**
+  - **Turret Slew Rate (`15–360°/s`)** across all Defender weapons (turret head tracks smoothly before firing) and selectable **Target Selection Rule** (`Nearest`, `Base Threat`, `Lowest Alt`).
+  - **Laser:** Continuous beam with configurable **Laser Burn Time (`0.2–6.0 s` per HP)**.
+  - **Missile:** Homing 3D interceptors with configurable **Kill Probability (`Pk` `10–100%`)** and **Blast Radius (`5–120 m`)** shockwaves hitting nearby flyers.
+  - **Cone Pulse** (3D AoE pulse) and **Scattergun** (multi-pellet burst).
+- **Attacker Armor & Survivability:** Configure per-drone **HP (`1–5`)**, **Base HP (`1–20`)**, and **Range Weapon Resistance** (`Close Range Res %` at `0 m`, `Far Range Res %` at `≥ Transition Range`, `Transition Range`, and `Applies To`: `All | Laser | Missile | Kinetic`).
+- **3D Measuring Stick & Scenarios:** Hold **Middle-Mouse** and drag anywhere on the map (or toggle **📏 Measure**) to measure distance in meters, feet, miles, and flight ETA; save/load full scenarios in `localStorage`.
 
 ---
 

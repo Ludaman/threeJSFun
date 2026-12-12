@@ -1,12 +1,14 @@
 import * as THREE from '../vendor/three/three.module.js';
-import { buildGisGroup } from './gis-layer.js?v=1.0.18';
+import { buildGisGroup } from './gis-layer.js?v=1.0.20';
 
 /**
- * 3D Tower Defense & Sensor Sandbox (1 unit = 1 meter ≈ 3.3 ft):
- * - Base arena up to 1,600 m (1 mile wide) with ~1 m (3 ft) units & adaptive zoom scaling
- * - 4 Defender weapons: Laser, Cone Pulse, Scattergun, and Homing Missile
- * - Multiple Base Points (B key or drag), per-Attacker Altitude (5-120 m) & Speed
- * - Per-Attacker Target Priority List across Base Points and Defenders
+ * 3D Tower Defense, Sensor & Electronic Warfare Sandbox (1 unit = 1 meter ≈ 3.3 ft):
+ * - Base arena up to 16,000 m (~10 mi) with Rome, NY GIS buildings/runway/roads/water
+ * - Defenders: Laser (continuous dwell burn), Cone Pulse, Scattergun, Homing Missile (Pk + blast radius)
+ * - Turret Slew Rate (deg/s) + Target Rule (Nearest / Closest to Base / Lowest Alt)
+ * - GPS Jammers (EW domes) that disrupt GPS-guided Attackers until they exit jamming or use INS
+ * - Attackers: HP, Speed, Altitude, GPS vs INS nav, Close/Far Range Resistance, Priority List
+ * - Bases: Configurable HP, destructible
  */
 export function createTowerSim(scene, camera) {
   const root = new THREE.Group();
@@ -17,18 +19,41 @@ export function createTowerSim(scene, camera) {
   const raycaster = new THREE.Raycaster();
   const pointerNDC = new THREE.Vector2();
   const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  const dynamicFlightPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -22);
+  const dynamicFlightPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -30);
   const hitPoint = new THREE.Vector3();
 
   // Defaults used when spawning NEW units
   const defaults = {
-    fireRate: 1.5,
-    enemySpeed: 90,
-    altitude: 30,
-    sensorRange: 550,
     arenaMeters: 14000,
+    simSpeed: 1, // 0.5, 1, 2, 4
+
+    // Defender defaults
     weaponType: 'laser', // 'laser' | 'cone' | 'scatter' | 'missile'
-    priorityPreset: 'main' // 'main' | 'nearest-base' | 'defenders-first'
+    fireRate: 1.5, // shots/s (Cone, Scatter, Missile)
+    laserDwell: 2.0, // seconds to melt 1 HP
+    slewRate: 140, // deg/s
+    sensorRange: 550, // meters
+    missilePk: 85, // % probability of kill
+    missileBlast: 45, // meters blast radius
+    targetRule: 'nearest', // 'nearest' | 'base-threat' | 'lowest'
+
+    // Jammer defaults
+    jammerRange: 500, // meters
+    jammerPower: 85, // %
+
+    // Attacker defaults
+    enemySpeed: 90, // m/s
+    altitude: 30, // m
+    flyerHp: 1,
+    gpsGuided: true,
+    resWeapon: 'all', // 'all' | 'laser' | 'missile' | 'kinetic'
+    resClose: 10, // % at 0 m
+    resFar: 40, // % at >= resSplitRange
+    resSplitRange: 400, // m
+    priorityPreset: 'main', // 'main' | 'nearest-base' | 'defenders-first'
+
+    // Base defaults
+    baseHp: 5
   };
 
   let running = false;
@@ -37,18 +62,21 @@ export function createTowerSim(scene, camera) {
   let nextTowerId = 1;
   let nextFlyerId = 1;
   let nextBaseId = 1;
-  let selectedUnit = null; // { kind: 'tower' | 'flyer' | 'base', unit }
+  let nextJammerId = 1;
+  let selectedUnit = null; // { kind: 'tower' | 'flyer' | 'base' | 'jammer', unit }
   let draggingExisting = false;
-  let statusText = 'Click/drag units or Bases. Press D (Defender), A (Attacker), B (Base) at mouse!';
+  let statusText = 'Click/drag units. Keys: D Defender, A Attacker, J Jammer, B Base, C Copy, Middle-Mouse Measure.';
   let onHudUpdate = () => {};
 
   const towers = [];
   const flyers = [];
   const bases = [];
+  const jammers = [];
   const lasers = [];
   const cones = [];
   const pellets = [];
   const missiles = [];
+  const shockwaves = [];
   const bursts = [];
 
   let activeGeoJson = null;
@@ -121,7 +149,7 @@ export function createTowerSim(scene, camera) {
   const routePreviewMat = new THREE.LineBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.75 });
   let routePreviewLine = null;
 
-  // 3D Measuring Stick (middle-mouse drag or Measure tool)
+  // 3D Measuring Stick
   const measureGroup = new THREE.Group();
   measureGroup.visible = false;
   root.add(measureGroup);
@@ -351,6 +379,22 @@ export function createTowerSim(scene, camera) {
   baseGhost.visible = false;
   root.add(baseGhost);
 
+  const jammerGhost = new THREE.Group();
+  const jamGhostCore = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.3, 0.5, 1.4, 8),
+    new THREE.MeshBasicMaterial({ color: 0xd946ef, transparent: true, opacity: 0.7, wireframe: true })
+  );
+  jamGhostCore.position.y = 0.7;
+  const jamGhostRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.97, 1.0, 48),
+    new THREE.MeshBasicMaterial({ color: 0xd946ef, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+  );
+  jamGhostRing.rotation.x = -Math.PI / 2;
+  jamGhostRing.position.y = 0.45;
+  jammerGhost.add(jamGhostCore, jamGhostRing);
+  jammerGhost.visible = false;
+  root.add(jammerGhost);
+
   function clampToArena(pos) {
     const limit = getHalf() - 8;
     pos.x = Math.max(-limit, Math.min(limit, pos.x));
@@ -361,6 +405,7 @@ export function createTowerSim(scene, camera) {
   function createBase(x, z, opts = {}) {
     const id = opts.id ?? nextBaseId++;
     nextBaseId = Math.max(nextBaseId, id + 1);
+    const maxHp = opts.hp ?? defaults.baseHp;
     const group = new THREE.Group();
     group.position.set(x, 0, z);
 
@@ -403,11 +448,94 @@ export function createTowerSim(scene, camera) {
       coreMat,
       ring,
       hitProxy,
+      hp: maxHp,
+      maxHp,
       flash: 0
     };
     hitProxy.userData.simUnit = { kind: 'base', unit: base };
     bases.push(base);
     return base;
+  }
+
+  function createJammer(x, z, opts = {}) {
+    const id = opts.id ?? nextJammerId++;
+    nextJammerId = Math.max(nextJammerId, id + 1);
+    const range = opts.range ?? defaults.jammerRange;
+    const power = opts.power ?? defaults.jammerPower;
+
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+
+    const unitVisual = new THREE.Group();
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.48, 0.7, 8),
+      new THREE.MeshStandardMaterial({ color: 0x3b0764, metalness: 0.5, roughness: 0.35 })
+    );
+    base.position.y = 0.35;
+
+    const mast = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.14, 1.0, 8),
+      new THREE.MeshStandardMaterial({ color: 0xd946ef, emissive: 0xa21caf, emissiveIntensity: 0.6 })
+    );
+    mast.position.y = 1.0;
+
+    const beacon = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.24, 0),
+      new THREE.MeshStandardMaterial({ color: 0xf0abfc, emissive: 0xe879f9, emissiveIntensity: 0.9 })
+    );
+    beacon.position.y = 1.6;
+
+    const hitProxy = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.2, 1.2, 2.4, 10),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    hitProxy.position.y = 1.1;
+
+    unitVisual.add(base, mast, beacon, hitProxy);
+
+    const domeMat = new THREE.MeshBasicMaterial({
+      color: 0xd946ef,
+      transparent: true,
+      opacity: 0.08,
+      wireframe: true
+    });
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+      domeMat
+    );
+    dome.scale.setScalar(range);
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xd946ef,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.52
+    });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.985, 1.0, 56), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.4;
+    ring.scale.setScalar(range);
+
+    group.add(unitVisual, dome, ring);
+    root.add(group);
+
+    const jammer = {
+      id,
+      group,
+      unitVisual,
+      beacon,
+      dome,
+      ring,
+      domeMat,
+      ringMat,
+      hitProxy,
+      range,
+      power
+    };
+    hitProxy.userData.simUnit = { kind: 'jammer', unit: jammer };
+    jammers.push(jammer);
+    emitHud();
+    return jammer;
   }
 
   function populateTowerHead(t) {
@@ -450,7 +578,6 @@ export function createTowerSim(scene, camera) {
         t.head.add(b);
       }
     } else if (t.weaponType === 'missile') {
-      // Twin boxy missile launcher pods angled slightly upward
       const podMat = new THREE.MeshStandardMaterial({ color: 0xfed7aa, metalness: 0.55, roughness: 0.3 });
       for (const sx of [-0.22, 0.22]) {
         const pod = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 0.5), podMat);
@@ -473,9 +600,16 @@ export function createTowerSim(scene, camera) {
   }
 
   function createTower(x, z, opts = {}) {
+    const id = opts.id ?? nextTowerId++;
+    nextTowerId = Math.max(nextTowerId, id + 1);
     const weaponType = opts.weaponType ?? defaults.weaponType;
     const fireRate = opts.fireRate ?? defaults.fireRate;
+    const laserDwell = opts.laserDwell ?? defaults.laserDwell;
+    const slewRate = opts.slewRate ?? defaults.slewRate;
     const sensorRange = opts.sensorRange ?? defaults.sensorRange;
+    const missilePk = opts.missilePk ?? defaults.missilePk;
+    const missileBlast = opts.missileBlast ?? defaults.missileBlast;
+    const targetRule = opts.targetRule ?? defaults.targetRule;
     const style = WEAPON_STYLE[weaponType] || WEAPON_STYLE.laser;
 
     const group = new THREE.Group();
@@ -523,11 +657,21 @@ export function createTowerSim(scene, camera) {
     ring.position.y = 0.35;
     ring.scale.setScalar(sensorRange);
 
+    // Active laser continuous beam line
+    const beamGeom = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(),
+      new THREE.Vector3()
+    ]);
+    const beamLine = new THREE.Line(
+      beamGeom,
+      new THREE.LineBasicMaterial({ color: 0x67e8f9 })
+    );
+    beamLine.visible = false;
+    root.add(beamLine);
+
     group.add(unitVisual, dome, ring);
     root.add(group);
 
-    const id = opts.id ?? nextTowerId++;
-    nextTowerId = Math.max(nextTowerId, id + 1);
     const tower = {
       id,
       group,
@@ -538,9 +682,15 @@ export function createTowerSim(scene, camera) {
       ring,
       domeMat,
       ringMat,
+      beamLine,
       weaponType,
       fireRate,
+      laserDwell,
+      slewRate,
       sensorRange,
+      missilePk,
+      missileBlast,
+      targetRule,
       baseColor: style.color,
       cooldown: 0
     };
@@ -559,7 +709,6 @@ export function createTowerSim(scene, camera) {
     if (preset === 'defenders-first') {
       return [{ kind: 'nearest-tower' }, { kind: 'nearest-base' }];
     }
-    // Default: Main Base #1 (or first available base), fallback nearest base
     if (bases.length > 0) {
       return [{ kind: 'base', id: bases[0].id }];
     }
@@ -630,7 +779,6 @@ export function createTowerSim(scene, camera) {
       const res = resolveEntryTarget(f.priorityList[i], f.group.position);
       if (res) return { ...res, queueIndex: i };
     }
-    // Fallback to nearest base if custom entries were destroyed
     if (bases.length > 0) {
       return { ...resolveEntryTarget({ kind: 'nearest-base' }, f.group.position), queueIndex: -1 };
     }
@@ -645,8 +793,16 @@ export function createTowerSim(scene, camera) {
   }
 
   function createFlyer(x, z, opts = {}) {
+    const id = opts.id ?? nextFlyerId++;
+    nextFlyerId = Math.max(nextFlyerId, id + 1);
     const speed = opts.speed ?? defaults.enemySpeed;
     const altitude = opts.altitude ?? defaults.altitude;
+    const maxHp = opts.hp ?? defaults.flyerHp;
+    const gpsGuided = opts.gpsGuided ?? defaults.gpsGuided;
+    const resWeapon = opts.resWeapon ?? defaults.resWeapon;
+    const resClose = opts.resClose ?? defaults.resClose;
+    const resFar = opts.resFar ?? defaults.resFar;
+    const resSplitRange = opts.resSplitRange ?? defaults.resSplitRange;
     const priorityList = opts.priorityList
       ? opts.priorityList.map((e) => ({ ...e }))
       : buildDefaultPriorityList(defaults.priorityPreset);
@@ -656,16 +812,14 @@ export function createTowerSim(scene, camera) {
 
     const unitVisual = new THREE.Group();
 
-    const hull = new THREE.Mesh(
-      new THREE.ConeGeometry(0.32, 0.92, 6),
-      new THREE.MeshStandardMaterial({
-        color: 0xf43f5e,
-        emissive: 0xe11d48,
-        emissiveIntensity: 0.55,
-        metalness: 0.35,
-        roughness: 0.25
-      })
-    );
+    const hullMat = new THREE.MeshStandardMaterial({
+      color: 0xf43f5e,
+      emissive: 0xe11d48,
+      emissiveIntensity: 0.55,
+      metalness: 0.35,
+      roughness: 0.25
+    });
+    const hull = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.92, 6), hullMat);
     hull.rotation.x = Math.PI / 2;
 
     const wing = new THREE.Mesh(
@@ -705,28 +859,50 @@ export function createTowerSim(scene, camera) {
     group.add(unitVisual, dropLine, groundMarker);
     root.add(group);
 
-    const id = opts.id ?? nextFlyerId++;
-    nextFlyerId = Math.max(nextFlyerId, id + 1);
     const flyer = {
       id,
       group,
       unitVisual,
+      hullMat,
       dropLine,
       groundMarker,
       hitProxy,
       speed,
       altitude,
+      hp: maxHp,
+      maxHp,
+      heat: 0,
+      gpsGuided,
+      gpsJammed: false,
+      driftHeading: Math.random() * Math.PI * 2,
+      resWeapon,
+      resClose,
+      resFar,
+      resSplitRange,
       priorityList,
       phase: Math.random() * Math.PI * 2
     };
     hitProxy.userData.simUnit = { kind: 'flyer', unit: flyer };
 
     const tgt = getFlyerActiveTarget(flyer);
-    if (tgt) group.lookAt(tgt.pos.x, altitude, tgt.pos.z);
+    if (tgt) {
+      group.lookAt(tgt.pos.x, altitude, tgt.pos.z);
+      flyer.driftHeading = Math.atan2(tgt.pos.x - x, tgt.pos.z - z);
+    }
 
     flyers.push(flyer);
     emitHud();
     return flyer;
+  }
+
+  function computeResistance(flyer, weaponCategory, distMeters) {
+    if (flyer.resWeapon !== 'all' && flyer.resWeapon !== weaponCategory) {
+      return 0;
+    }
+    const split = Math.max(10, flyer.resSplitRange);
+    const t = Math.max(0, Math.min(1, distMeters / split));
+    const pct = flyer.resClose + (flyer.resFar - flyer.resClose) * t;
+    return Math.max(0, Math.min(0.95, pct / 100));
   }
 
   function formatEntryLabel(entry) {
@@ -765,9 +941,22 @@ export function createTowerSim(scene, camera) {
         label: `Editing ${style.label} Defender #${t.id}`,
         weaponType: t.weaponType,
         fireRate: t.fireRate,
+        laserDwell: t.laserDwell,
+        slewRate: t.slewRate,
         sensorRange: t.sensorRange,
-        enemySpeed: defaults.enemySpeed,
-        altitude: defaults.altitude,
+        missilePk: t.missilePk,
+        missileBlast: t.missileBlast,
+        targetRule: t.targetRule,
+        canDelete: true
+      };
+    }
+    if (selectedUnit && selectedUnit.kind === 'jammer') {
+      const j = selectedUnit.unit;
+      return {
+        mode: 'jammer',
+        label: `Editing GPS Jammer #${j.id}`,
+        jammerRange: j.range,
+        jammerPower: j.power,
         canDelete: true
       };
     }
@@ -775,12 +964,15 @@ export function createTowerSim(scene, camera) {
       const f = selectedUnit.unit;
       return {
         mode: 'flyer',
-        label: `Editing Attacker #${f.id}`,
-        weaponType: defaults.weaponType,
-        fireRate: defaults.fireRate,
-        sensorRange: defaults.sensorRange,
+        label: `Editing Attacker #${f.id} (${f.hp}/${f.maxHp} HP${f.gpsJammed ? ' • NO GPS' : ''})`,
         enemySpeed: f.speed,
         altitude: f.altitude,
+        flyerHp: f.maxHp,
+        gpsGuided: f.gpsGuided,
+        resWeapon: f.resWeapon,
+        resClose: f.resClose,
+        resFar: f.resFar,
+        resSplitRange: f.resSplitRange,
         priorityList: f.priorityList.map((entry, idx) => ({
           index: idx,
           label: formatEntryLabel(entry)
@@ -793,24 +985,15 @@ export function createTowerSim(scene, camera) {
       const b = selectedUnit.unit;
       return {
         mode: 'base',
-        label: b.id === 1 ? 'Editing Main Base #1' : `Editing Base Point #${b.id}`,
-        weaponType: defaults.weaponType,
-        fireRate: defaults.fireRate,
-        sensorRange: defaults.sensorRange,
-        enemySpeed: defaults.enemySpeed,
-        altitude: defaults.altitude,
+        label: `${b.id === 1 ? 'Main Base #1' : `Base #${b.id}`} (${b.hp}/${b.maxHp} HP)`,
+        baseHp: b.maxHp,
         canDelete: bases.length > 1
       };
     }
     return {
       mode: 'defaults',
       label: 'New Unit Defaults (click a unit to edit it)',
-      weaponType: defaults.weaponType,
-      fireRate: defaults.fireRate,
-      sensorRange: defaults.sensorRange,
-      enemySpeed: defaults.enemySpeed,
-      altitude: defaults.altitude,
-      priorityPreset: defaults.priorityPreset,
+      ...defaults,
       canDelete: false
     };
   }
@@ -822,9 +1005,11 @@ export function createTowerSim(scene, camera) {
     const rulerMeters = size >= 6000 ? 2000 : size >= 2000 ? 1000 : Math.min(200, size * 0.4);
     onHudUpdate({
       running,
+      simSpeed: defaults.simSpeed,
       towers: towers.length,
       flyers: flyers.length,
       bases: bases.length,
+      jammers: jammers.length,
       kills,
       breaches,
       arenaMeters: size,
@@ -839,21 +1024,15 @@ export function createTowerSim(scene, camera) {
   function tdStatusUpdateOnly() {
     onHudUpdate({
       running,
+      simSpeed: defaults.simSpeed,
       towers: towers.length,
       flyers: flyers.length,
       bases: bases.length,
+      jammers: jammers.length,
       kills,
       breaches,
       statusText
     });
-  }
-
-  function spawnLaser(fromPos, toPos) {
-    const geom = new THREE.BufferGeometry().setFromPoints([fromPos, toPos]);
-    const mat = new THREE.LineBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 1 });
-    const line = new THREE.Line(geom, mat);
-    root.add(line);
-    lasers.push({ line, life: 0.18 });
   }
 
   function spawnConeFlash(origin, dir, length, halfAngleRad) {
@@ -900,13 +1079,14 @@ export function createTowerSim(scene, camera) {
       pellets.push({
         mesh,
         vel: velDir.multiplyScalar(speed),
+        origin: origin.clone(),
         life: 1.2,
         hitRadius: Math.max(5, range * 0.045)
       });
     }
   }
 
-  function spawnMissile(origin, targetFlyer, range) {
+  function spawnMissile(origin, targetFlyer, tower) {
     const group = new THREE.Group();
     group.position.copy(origin);
 
@@ -929,11 +1109,29 @@ export function createTowerSim(scene, camera) {
     missiles.push({
       group,
       visual,
+      origin: origin.clone(),
       targetFlyer,
-      speed: Math.max(135, targetFlyer.speed * 2.2),
-      hitRadius: Math.max(6, range * 0.05),
-      life: 4.5
+      pk: tower.missilePk,
+      blastRadius: tower.missileBlast,
+      speed: Math.max(145, targetFlyer.speed * 2.2),
+      proxRadius: Math.max(8, Math.min(tower.missileBlast * 0.45, 18)),
+      life: 5.5
     });
+  }
+
+  function spawnShockwave(pos, radius, colorHex) {
+    const geom = new THREE.SphereGeometry(1, 18, 12);
+    const mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.42,
+      wireframe: true
+    });
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.position.copy(pos);
+    mesh.scale.setScalar(Math.max(2, radius * 0.2));
+    root.add(mesh);
+    shockwaves.push({ mesh, targetRadius: radius, life: 0.32 });
   }
 
   function spawnBurst(pos, colorHex) {
@@ -978,6 +1176,9 @@ export function createTowerSim(scene, camera) {
   }
 
   function clearProjectiles() {
+    for (const t of towers) {
+      t.beamLine.visible = false;
+    }
     while (lasers.length) {
       const l = lasers.pop();
       root.remove(l.line);
@@ -999,6 +1200,12 @@ export function createTowerSim(scene, camera) {
     while (missiles.length) {
       disposeGroup(missiles.pop().group);
     }
+    while (shockwaves.length) {
+      const s = shockwaves.pop();
+      root.remove(s.mesh);
+      s.mesh.geometry.dispose();
+      s.mesh.material.dispose();
+    }
     while (bursts.length) {
       const b = bursts.pop();
       root.remove(b.pts);
@@ -1016,18 +1223,25 @@ export function createTowerSim(scene, camera) {
     nextTowerId = 1;
     nextFlyerId = 1;
     nextBaseId = 1;
-    while (towers.length) disposeGroup(towers.pop().group);
+    nextJammerId = 1;
+    while (towers.length) {
+      const t = towers.pop();
+      root.remove(t.beamLine);
+      t.beamLine.geometry.dispose();
+      t.beamLine.material.dispose();
+      disposeGroup(t.group);
+    }
     while (flyers.length) disposeGroup(flyers.pop().group);
     while (bases.length) disposeGroup(bases.pop().group);
+    while (jammers.length) disposeGroup(jammers.pop().group);
     clearProjectiles();
     measuring = false;
     measureGroup.visible = false;
 
-    // Always keep Main Base #1 so attackers have a default objective
     const mainPos = getDefaultMainBasePos();
     createBase(mainPos.x, mainPos.z);
 
-    statusText = 'Cleared (Main Base #1 ready). Press D (Defender), A (Attacker), B (Base)!';
+    statusText = 'Cleared (Main Base #1 ready). Keys: D Defender, A Attacker, J Jammer, B Base.';
     emitHud();
   }
 
@@ -1037,29 +1251,55 @@ export function createTowerSim(scene, camera) {
     const bz = mainBase.group.position.z;
     const span = Math.min(1800, defaults.arenaMeters * 0.28);
 
-    const b2 = createBase(span * 0.85, bz + span * 0.45);
-    const t1 = createTower(-span * 0.48, bz + span * 0.55, { weaponType: 'laser', fireRate: 2.0, sensorRange: 600 });
-    const t2 = createTower(span * 0.42, bz + span * 0.75, { weaponType: 'missile', fireRate: 1.1, sensorRange: 800 });
-    createTower(0, bz + span * 1.0, { weaponType: 'cone', fireRate: 1.0, sensorRange: 500 });
+    const b2 = createBase(span * 0.85, bz + span * 0.45, { hp: 5 });
+    const t1 = createTower(-span * 0.48, bz + span * 0.55, {
+      weaponType: 'laser',
+      laserDwell: 1.8,
+      slewRate: 160,
+      sensorRange: 650
+    });
+    createTower(span * 0.42, bz + span * 0.75, {
+      weaponType: 'missile',
+      fireRate: 1.0,
+      slewRate: 120,
+      sensorRange: 850,
+      missilePk: 85,
+      missileBlast: 60
+    });
+    createTower(0, bz + span * 1.0, {
+      weaponType: 'cone',
+      fireRate: 1.1,
+      slewRate: 140,
+      sensorRange: 500
+    });
+    createJammer(-span * 0.2, bz + span * 1.35, { range: 450, power: 90 });
 
-    // Mix of altitudes and priority targets
-    createFlyer(-span * 0.65, bz + span * 1.75, {
+    createFlyer(-span * 0.65, bz + span * 1.85, {
       speed: 95,
       altitude: 22,
+      hp: 1,
+      gpsGuided: true,
       priorityList: [{ kind: 'tower', id: t1.id }, { kind: 'base', id: mainBase.id }]
     });
-    createFlyer(0, bz + span * 1.9, {
-      speed: 80,
+    createFlyer(0, bz + span * 2.0, {
+      speed: 75,
       altitude: 80,
+      hp: 2,
+      gpsGuided: false,
+      resWeapon: 'laser',
+      resClose: 20,
+      resFar: 70,
       priorityList: [{ kind: 'base', id: mainBase.id }]
     });
-    createFlyer(span * 0.7, bz + span * 1.65, {
+    createFlyer(span * 0.7, bz + span * 1.7, {
       speed: 110,
       altitude: 35,
+      hp: 1,
+      gpsGuided: true,
       priorityList: [{ kind: 'base', id: b2.id }, { kind: 'base', id: mainBase.id }]
     });
 
-    statusText = 'Sample wave across Rome, NY! Scroll/pinch to zoom from 3ft close-up to 10 miles.';
+    statusText = 'Sample C-UAS scenario loaded (Laser + Missile + Cone + GPS Jammer)!';
     emitHud();
   }
 
@@ -1084,6 +1324,17 @@ export function createTowerSim(scene, camera) {
     kills++;
   }
 
+  function damageFlyerAt(idx, dmg, burstColor) {
+    const f = flyers[idx];
+    f.hp -= dmg;
+    if (f.hp <= 0) {
+      killFlyerAt(idx, burstColor);
+      return true;
+    }
+    spawnBurst(f.group.position, 0xfef08a);
+    return false;
+  }
+
   function destroyTower(tower) {
     const idx = towers.indexOf(tower);
     if (idx === -1) return;
@@ -1091,6 +1342,9 @@ export function createTowerSim(scene, camera) {
       selectedUnit = null;
       draggingExisting = false;
     }
+    root.remove(tower.beamLine);
+    tower.beamLine.geometry.dispose();
+    tower.beamLine.material.dispose();
     spawnBurst(tower.group.position.clone().setY(6), 0xf43f5e);
     disposeGroup(tower.group);
     towers.splice(idx, 1);
@@ -1120,6 +1374,46 @@ export function createTowerSim(scene, camera) {
     }
   }
 
+  function selectTowerTarget(tower) {
+    let chosenIdx = -1;
+    let bestScore = Infinity;
+
+    for (let i = 0; i < flyers.length; i++) {
+      const f = flyers[i];
+      const d = Math.hypot(
+        f.group.position.x - tower.group.position.x,
+        f.group.position.y - 0.76,
+        f.group.position.z - tower.group.position.z
+      );
+      if (d > tower.sensorRange) continue;
+
+      if (buildingsBlockSensors && gisEnabled && gisBuildingsMesh) {
+        losOrigin.set(tower.group.position.x, 3.0, tower.group.position.z);
+        losDir.subVectors(f.group.position, losOrigin);
+        const losDist = losDir.length();
+        losDir.normalize();
+        raycaster.set(losOrigin, losDir);
+        raycaster.far = losDist;
+        const blocked = raycaster.intersectObject(gisBuildingsMesh, false);
+        raycaster.far = Infinity;
+        if (blocked.length > 0 && blocked[0].distance < losDist - 1) continue;
+      }
+
+      let score = d;
+      if (tower.targetRule === 'lowest') {
+        score = f.altitude * 100 + d * 0.01;
+      } else if (tower.targetRule === 'base-threat') {
+        const tgt = getFlyerActiveTarget(f);
+        score = tgt ? f.group.position.distanceTo(tgt.pos) : d;
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        chosenIdx = i;
+      }
+    }
+    return { idx: chosenIdx, dist: chosenIdx !== -1 ? flyers[chosenIdx].group.position.distanceTo(tower.group.position) : Infinity };
+  }
+
   return {
     getDefaultCameraView() {
       const size = defaults.arenaMeters;
@@ -1140,9 +1434,7 @@ export function createTowerSim(scene, camera) {
       } else {
         running = false;
         draggingExisting = false;
-        towerGhost.visible = false;
-        flyerGhost.visible = false;
-        baseGhost.visible = false;
+        this.hideGhosts();
       }
     },
     setGeoJson(geojson, label = 'Custom Map') {
@@ -1165,14 +1457,15 @@ export function createTowerSim(scene, camera) {
     },
     exportScenario() {
       return {
-        version: 1,
+        version: 2,
         defaults: { ...defaults },
         gisEnabled,
         buildingsBlockSensors,
         bases: bases.map((b) => ({
           id: b.id,
           x: Number(b.group.position.x.toFixed(2)),
-          z: Number(b.group.position.z.toFixed(2))
+          z: Number(b.group.position.z.toFixed(2)),
+          hp: b.maxHp
         })),
         towers: towers.map((t) => ({
           id: t.id,
@@ -1180,7 +1473,19 @@ export function createTowerSim(scene, camera) {
           z: Number(t.group.position.z.toFixed(2)),
           weaponType: t.weaponType,
           fireRate: t.fireRate,
-          sensorRange: t.sensorRange
+          laserDwell: t.laserDwell,
+          slewRate: t.slewRate,
+          sensorRange: t.sensorRange,
+          missilePk: t.missilePk,
+          missileBlast: t.missileBlast,
+          targetRule: t.targetRule
+        })),
+        jammers: jammers.map((j) => ({
+          id: j.id,
+          x: Number(j.group.position.x.toFixed(2)),
+          z: Number(j.group.position.z.toFixed(2)),
+          range: j.range,
+          power: j.power
         })),
         flyers: flyers.map((f) => ({
           id: f.id,
@@ -1188,6 +1493,12 @@ export function createTowerSim(scene, camera) {
           z: Number(f.group.position.z.toFixed(2)),
           speed: f.speed,
           altitude: f.altitude,
+          hp: f.maxHp,
+          gpsGuided: f.gpsGuided,
+          resWeapon: f.resWeapon,
+          resClose: f.resClose,
+          resFar: f.resFar,
+          resSplitRange: f.resSplitRange,
           priorityList: f.priorityList.map((e) => ({ ...e }))
         }))
       };
@@ -1200,9 +1511,16 @@ export function createTowerSim(scene, camera) {
       selectedUnit = null;
       draggingExisting = false;
 
-      while (towers.length) disposeGroup(towers.pop().group);
+      while (towers.length) {
+        const t = towers.pop();
+        root.remove(t.beamLine);
+        t.beamLine.geometry.dispose();
+        t.beamLine.material.dispose();
+        disposeGroup(t.group);
+      }
       while (flyers.length) disposeGroup(flyers.pop().group);
       while (bases.length) disposeGroup(bases.pop().group);
+      while (jammers.length) disposeGroup(jammers.pop().group);
       clearProjectiles();
 
       if (snap.defaults) Object.assign(defaults, snap.defaults);
@@ -1212,34 +1530,28 @@ export function createTowerSim(scene, camera) {
       nextBaseId = 1;
       nextTowerId = 1;
       nextFlyerId = 1;
+      nextJammerId = 1;
 
       rebuildArenaMesh();
 
       for (const b of snap.bases) {
-        createBase(b.x, b.z, { id: b.id });
+        createBase(b.x, b.z, { id: b.id, hp: b.hp });
       }
       if (bases.length === 0) {
         const mainPos = getDefaultMainBasePos();
         createBase(mainPos.x, mainPos.z);
       }
       for (const t of snap.towers || []) {
-        createTower(t.x, t.z, {
-          id: t.id,
-          weaponType: t.weaponType,
-          fireRate: t.fireRate,
-          sensorRange: t.sensorRange
-        });
+        createTower(t.x, t.z, t);
+      }
+      for (const j of snap.jammers || []) {
+        createJammer(j.x, j.z, j);
       }
       for (const f of snap.flyers || []) {
-        createFlyer(f.x, f.z, {
-          id: f.id,
-          speed: f.speed,
-          altitude: f.altitude,
-          priorityList: f.priorityList
-        });
+        createFlyer(f.x, f.z, f);
       }
 
-      statusText = `Recalled scenario (${bases.length} base, ${towers.length} towers, ${flyers.length} flyers).`;
+      statusText = `Recalled scenario (${bases.length} base, ${towers.length} towers, ${jammers.length} jammers, ${flyers.length} flyers).`;
       emitHud();
       return true;
     },
@@ -1258,6 +1570,13 @@ export function createTowerSim(scene, camera) {
       if (selectedUnit.kind === 'tower') {
         destroyTower(selectedUnit.unit);
         statusText = 'Removed Defender.';
+      } else if (selectedUnit.kind === 'jammer') {
+        const idx = jammers.indexOf(selectedUnit.unit);
+        if (idx !== -1) {
+          disposeGroup(jammers[idx].group);
+          jammers.splice(idx, 1);
+        }
+        statusText = 'Removed GPS Jammer.';
       } else if (selectedUnit.kind === 'flyer') {
         const idx = flyers.indexOf(selectedUnit.unit);
         if (idx !== -1) {
@@ -1297,7 +1616,7 @@ export function createTowerSim(scene, camera) {
       }
       if (!pos) {
         pos = clampToArena(
-          new THREE.Vector3(unit.group.position.x + 28, 0, unit.group.position.z + 28)
+          new THREE.Vector3(unit.group.position.x + 32, 0, unit.group.position.z + 32)
         );
       }
 
@@ -1305,27 +1624,41 @@ export function createTowerSim(scene, camera) {
         const copy = createTower(pos.x, pos.z, {
           weaponType: unit.weaponType,
           fireRate: unit.fireRate,
-          sensorRange: unit.sensorRange
+          laserDwell: unit.laserDwell,
+          slewRate: unit.slewRate,
+          sensorRange: unit.sensorRange,
+          missilePk: unit.missilePk,
+          missileBlast: unit.missileBlast,
+          targetRule: unit.targetRule
         });
         selectedUnit = { kind: 'tower', unit: copy };
         statusText = `Copied ${WEAPON_STYLE[copy.weaponType].label} Defender → #${copy.id}`;
+      } else if (kind === 'jammer') {
+        const copy = createJammer(pos.x, pos.z, { range: unit.range, power: unit.power });
+        selectedUnit = { kind: 'jammer', unit: copy };
+        statusText = `Copied GPS Jammer → #${copy.id}`;
       } else if (kind === 'flyer') {
         const copy = createFlyer(pos.x, pos.z, {
           speed: unit.speed,
           altitude: unit.altitude,
+          hp: unit.maxHp,
+          gpsGuided: unit.gpsGuided,
+          resWeapon: unit.resWeapon,
+          resClose: unit.resClose,
+          resFar: unit.resFar,
+          resSplitRange: unit.resSplitRange,
           priorityList: unit.priorityList
         });
         selectedUnit = { kind: 'flyer', unit: copy };
-        statusText = `Copied Attacker → #${copy.id} (${copy.speed} m/s, ${copy.altitude}m)`;
+        statusText = `Copied Attacker → #${copy.id}`;
       } else if (kind === 'base') {
-        const copy = createBase(pos.x, pos.z);
+        const copy = createBase(pos.x, pos.z, { hp: unit.maxHp });
         selectedUnit = { kind: 'base', unit: copy };
         statusText = `Copied Base Point → #${copy.id}`;
       }
       emitHud();
       return true;
     },
-    // Priority list operations on selected flyer
     addPriorityTarget(encoded) {
       if (!selectedUnit || selectedUnit.kind !== 'flyer') return;
       const [kind, idStr] = encoded.split(':');
@@ -1373,7 +1706,13 @@ export function createTowerSim(scene, camera) {
         rebuildArenaMesh();
         for (const b of bases) clampToArena(b.group.position);
         for (const t of towers) clampToArena(t.group.position);
+        for (const j of jammers) clampToArena(j.group.position);
         for (const f of flyers) clampToArena(f.group.position);
+        emitHud();
+        return;
+      }
+      if (key === 'simSpeed') {
+        defaults.simSpeed = val;
         emitHud();
         return;
       }
@@ -1386,29 +1725,49 @@ export function createTowerSim(scene, camera) {
           emitHud();
           return;
         }
-        if (key === 'fireRate') {
-          t.fireRate = val;
+        if (key in t) {
+          t[key] = val;
+          if (key === 'sensorRange') {
+            t.dome.scale.setScalar(val);
+            t.ring.scale.setScalar(val);
+          }
           emitHud();
           return;
         }
-        if (key === 'sensorRange') {
-          t.sensorRange = val;
-          t.dome.scale.setScalar(val);
-          t.ring.scale.setScalar(val);
+      } else if (selectedUnit && selectedUnit.kind === 'jammer') {
+        const j = selectedUnit.unit;
+        if (key === 'jammerRange') {
+          j.range = val;
+          j.dome.scale.setScalar(val);
+          j.ring.scale.setScalar(val);
+          emitHud();
+          return;
+        }
+        if (key === 'jammerPower') {
+          j.power = val;
           emitHud();
           return;
         }
       } else if (selectedUnit && selectedUnit.kind === 'flyer') {
-        if (key === 'enemySpeed') {
-          selectedUnit.unit.speed = val;
-          emitHud();
-          return;
-        }
+        const f = selectedUnit.unit;
+        if (key === 'enemySpeed') { f.speed = val; emitHud(); return; }
         if (key === 'altitude') {
-          const f = selectedUnit.unit;
           f.altitude = val;
           f.group.position.y = val;
           updateFlyerDropLine(f);
+          emitHud();
+          return;
+        }
+        if (key === 'flyerHp') { f.maxHp = val; f.hp = val; emitHud(); return; }
+        if (key === 'gpsGuided' || key === 'resWeapon' || key === 'resClose' || key === 'resFar' || key === 'resSplitRange') {
+          f[key] = val;
+          emitHud();
+          return;
+        }
+      } else if (selectedUnit && selectedUnit.kind === 'base') {
+        if (key === 'baseHp') {
+          selectedUnit.unit.maxHp = val;
+          selectedUnit.unit.hp = val;
           emitHud();
           return;
         }
@@ -1420,9 +1779,8 @@ export function createTowerSim(scene, camera) {
         ghostBase.material.color.setHex(style.color);
         ghostRing.material.color.setHex(style.color);
       }
-      if (key === 'sensorRange') {
-        ghostRing.scale.setScalar(val);
-      }
+      if (key === 'sensorRange') ghostRing.scale.setScalar(val);
+      if (key === 'jammerRange') jamGhostRing.scale.setScalar(val);
       emitHud();
     },
     onPointerDown(clientX, clientY, rect) {
@@ -1434,6 +1792,7 @@ export function createTowerSim(scene, camera) {
       const pickables = [
         ...flyers.map((f) => f.hitProxy),
         ...towers.map((t) => t.hitProxy),
+        ...jammers.map((j) => j.hitProxy),
         ...bases.map((b) => b.hitProxy)
       ];
       const hits = raycaster.intersectObjects(pickables, false);
@@ -1444,13 +1803,7 @@ export function createTowerSim(scene, camera) {
 
       selectedUnit = simUnit;
       draggingExisting = true;
-      if (simUnit.kind === 'tower') {
-        statusText = `Dragging Defender #${simUnit.unit.id} — tweak its weapon, range, or fire rate.`;
-      } else if (simUnit.kind === 'flyer') {
-        statusText = `Editing Attacker #${simUnit.unit.id} — drag to move, set speed/altitude/priority list.`;
-      } else {
-        statusText = `Dragging Base #${simUnit.unit.id} — release to reposition.`;
-      }
+      statusText = `Selected ${simUnit.kind} #${simUnit.unit.id} — edit in Unit Config window or drag to move.`;
       emitHud();
       return true;
     },
@@ -1466,7 +1819,7 @@ export function createTowerSim(scene, camera) {
       }
       const pos = projectToPlane(clientX, clientY, rect, plane);
       if (!pos) return;
-      if (selectedUnit.kind === 'tower' || selectedUnit.kind === 'base') {
+      if (selectedUnit.kind === 'tower' || selectedUnit.kind === 'base' || selectedUnit.kind === 'jammer') {
         selectedUnit.unit.group.position.set(pos.x, 0, pos.z);
       } else {
         const f = selectedUnit.unit;
@@ -1524,8 +1877,8 @@ export function createTowerSim(scene, camera) {
       }
       running = !running;
       statusText = running
-        ? 'Wave active! Towers auto-detect 3D altitude & range.'
-        : 'Paused. Drag units or edit priority lists.';
+        ? `Wave active (${defaults.simSpeed}x speed)!`
+        : 'Paused. Edit units or drag to reposition.';
       emitHud();
     },
     resetSample() {
@@ -1559,6 +1912,12 @@ export function createTowerSim(scene, camera) {
         ghostBase.position.y = 0.6 * visScale;
         ghostRing.scale.setScalar(defaults.sensorRange);
         towerGhost.visible = true;
+      } else if (kind === 'jammer') {
+        jammerGhost.position.set(pos.x, 0, pos.z);
+        jamGhostCore.scale.setScalar(visScale);
+        jamGhostCore.position.y = 0.7 * visScale;
+        jamGhostRing.scale.setScalar(defaults.jammerRange);
+        jammerGhost.visible = true;
       } else if (kind === 'flyer') {
         flyerGhost.position.set(pos.x, defaults.altitude, pos.z);
         flyerGhost.scale.setScalar(visScale);
@@ -1572,6 +1931,7 @@ export function createTowerSim(scene, camera) {
       towerGhost.visible = false;
       flyerGhost.visible = false;
       baseGhost.visible = false;
+      jammerGhost.visible = false;
     },
     dropUnit(kind, clientX, clientY, rect) {
       this.hideGhosts();
@@ -1585,26 +1945,29 @@ export function createTowerSim(scene, camera) {
       if (!pos) return false;
       if (kind === 'tower') {
         const t = createTower(pos.x, pos.z);
-        const style = WEAPON_STYLE[t.weaponType] || WEAPON_STYLE.laser;
-        statusText = `Spawned ${style.label} Defender #${t.id} (${t.sensorRange}m, ${t.fireRate}/s)`;
+        statusText = `Spawned ${WEAPON_STYLE[t.weaponType].label} Defender #${t.id}`;
+      } else if (kind === 'jammer') {
+        const j = createJammer(pos.x, pos.z);
+        statusText = `Spawned GPS Jammer #${j.id} (${j.range}m, ${j.power}%)`;
       } else if (kind === 'flyer') {
         const f = createFlyer(pos.x, pos.z);
-        statusText = `Spawned Attacker #${f.id} (${f.speed} m/s, ${f.altitude}m alt)`;
+        statusText = `Spawned Attacker #${f.id} (${f.gpsGuided ? 'GPS' : 'INS'}, ${f.speed} m/s)`;
       } else if (kind === 'base') {
         const b = createBase(pos.x, pos.z);
-        statusText = `Placed Base Point #${b.id}`;
+        statusText = `Placed Base Point #${b.id} (${b.hp} HP)`;
       }
       emitHud();
       return true;
     },
-    update(dt) {
+    update(rawDt) {
       if (!root.visible) return;
+      const dt = rawDt * defaults.simSpeed;
 
-      // Spin Base cores & update flash
+      // Spin Base cores & Jammers
       for (const b of bases) {
-        b.core.rotation.y += dt * 1.6;
+        b.core.rotation.y += rawDt * 1.6;
         if (b.flash > 0) {
-          b.flash = Math.max(0, b.flash - dt * 3);
+          b.flash = Math.max(0, b.flash - rawDt * 3);
           b.coreMat.color.setHex(0xf43f5e);
           b.coreMat.emissive.setHex(0xe11d48);
         } else {
@@ -1612,8 +1975,13 @@ export function createTowerSim(scene, camera) {
           b.coreMat.emissive.setHex(0x0284c7);
         }
       }
+      for (const j of jammers) {
+        j.beacon.rotation.y += rawDt * 2.4;
+        const d = camera.position.distanceTo(j.group.position);
+        j.unitVisual.scale.setScalar(Math.max(1, Math.min(220, d * 0.018)));
+      }
 
-      // Adaptive visual scale: true ~1m (3ft) up close, legible even across 10-mile zoom
+      // Adaptive visual scale for measure pins, ruler, bases, towers, flyers
       if (measureGroup.visible) {
         const dStart = camera.position.distanceTo(measureStartPin.position);
         const dEnd = camera.position.distanceTo(measureEndPin.position);
@@ -1645,7 +2013,7 @@ export function createTowerSim(scene, camera) {
         f.groundMarker.scale.setScalar(s);
       }
 
-      // Selection ring + attacker target path preview
+      // Selection ring + route preview
       if (selectedUnit) {
         const u = selectedUnit.unit;
         const pos = u.group.position;
@@ -1654,7 +2022,7 @@ export function createTowerSim(scene, camera) {
           selectionRing.scale.setScalar(18 * u.group.scale.x);
         } else {
           const s = u.unitVisual.scale.x;
-          selectionRing.position.set(pos.x, selectedUnit.kind === 'tower' ? 0.45 : u.altitude, pos.z);
+          selectionRing.position.set(pos.x, selectedUnit.kind === 'flyer' ? u.altitude : 0.45, pos.z);
           selectionRing.scale.setScalar(s * 1.4);
         }
         selectionRing.visible = true;
@@ -1663,20 +2031,7 @@ export function createTowerSim(scene, camera) {
       }
       updateRoutePreview();
 
-      // Fade lasers & cone flashes
-      for (let i = lasers.length - 1; i >= 0; i--) {
-        const l = lasers[i];
-        l.life -= dt;
-        if (l.life <= 0) {
-          root.remove(l.line);
-          l.line.geometry.dispose();
-          l.line.material.dispose();
-          lasers.splice(i, 1);
-        } else {
-          l.line.material.opacity = l.life / 0.18;
-        }
-      }
-
+      // Fade cones & shockwaves
       for (let i = cones.length - 1; i >= 0; i--) {
         const c = cones[i];
         c.life -= dt;
@@ -1689,6 +2044,20 @@ export function createTowerSim(scene, camera) {
           c.mesh.material.opacity = (c.life / 0.24) * 0.38;
         }
       }
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const s = shockwaves[i];
+        s.life -= dt;
+        if (s.life <= 0) {
+          root.remove(s.mesh);
+          s.mesh.geometry.dispose();
+          s.mesh.material.dispose();
+          shockwaves.splice(i, 1);
+        } else {
+          const progress = 1 - s.life / 0.32;
+          s.mesh.scale.setScalar(Math.max(2, s.targetRadius * progress));
+          s.mesh.material.opacity = (1 - progress) * 0.45;
+        }
+      }
 
       // Move scattergun pellets
       for (let i = pellets.length - 1; i >= 0; i--) {
@@ -1696,16 +2065,22 @@ export function createTowerSim(scene, camera) {
         p.life -= dt;
         p.mesh.position.addScaledVector(p.vel, dt);
 
-        let hitFlyer = -1;
+        let hitIdx = -1;
         for (let j = flyers.length - 1; j >= 0; j--) {
           if (p.mesh.position.distanceTo(flyers[j].group.position) < p.hitRadius) {
-            hitFlyer = j;
+            hitIdx = j;
             break;
           }
         }
-        if (hitFlyer !== -1) {
-          killFlyerAt(hitFlyer, 0xe879f9);
-          emitHud();
+        if (hitIdx !== -1) {
+          const f = flyers[hitIdx];
+          const res = computeResistance(f, 'kinetic', p.origin.distanceTo(f.group.position));
+          if (Math.random() >= res) {
+            damageFlyerAt(hitIdx, 1, 0xe879f9);
+            emitHud();
+          } else {
+            spawnBurst(f.group.position, 0x94a3b8);
+          }
           p.life = 0;
         }
         if (p.life <= 0) {
@@ -1716,12 +2091,11 @@ export function createTowerSim(scene, camera) {
         }
       }
 
-      // Move homing missiles
+      // Move homing missiles (with Pk + Blast Radius + Range Resistance)
       for (let i = missiles.length - 1; i >= 0; i--) {
         const m = missiles[i];
         m.life -= dt;
 
-        // Retarget if original flyer was already killed
         if (!m.targetFlyer || flyers.indexOf(m.targetFlyer) === -1) {
           if (flyers.length > 0) {
             let bestF = flyers[0];
@@ -1745,9 +2119,22 @@ export function createTowerSim(scene, camera) {
 
           const toTgt = new THREE.Vector3().subVectors(m.targetFlyer.group.position, m.group.position);
           const dist = toTgt.length();
-          if (dist < m.hitRadius) {
-            const fIdx = flyers.indexOf(m.targetFlyer);
-            if (fIdx !== -1) killFlyerAt(fIdx, 0xfb923c);
+          if (dist < m.proxRadius) {
+            // Detonate missile with Blast Radius + Pk
+            const detPos = m.group.position.clone();
+            spawnShockwave(detPos, m.blastRadius, 0xfb923c);
+            for (let j = flyers.length - 1; j >= 0; j--) {
+              const f = flyers[j];
+              if (f.group.position.distanceTo(detPos) <= m.blastRadius) {
+                const res = computeResistance(f, 'missile', m.origin.distanceTo(f.group.position));
+                const effectivePk = (m.pk / 100) * (1 - res);
+                if (Math.random() <= effectivePk) {
+                  damageFlyerAt(j, 1, 0xfb923c);
+                } else {
+                  spawnBurst(f.group.position, 0x94a3b8);
+                }
+              }
+            }
             emitHud();
             m.life = 0;
           } else {
@@ -1788,6 +2175,7 @@ export function createTowerSim(scene, camera) {
       }
 
       if (!running) {
+        for (const t of towers) t.beamLine.visible = false;
         const now = performance.now() * 0.004;
         for (const f of flyers) {
           f.group.position.y = f.altitude + Math.sin(now + f.phase) * 0.8;
@@ -1795,10 +2183,44 @@ export function createTowerSim(scene, camera) {
         return;
       }
 
-      // Move each flying attacker along its custom target priority list
+      // 1. Check GPS Jamming & Move Attackers
       const toTgt = new THREE.Vector3();
       for (let i = flyers.length - 1; i >= 0; i--) {
         const f = flyers[i];
+
+        // Compute aggregate jammer strength at flyer position
+        let jamSum = 0;
+        if (f.gpsGuided) {
+          for (const j of jammers) {
+            const dj = Math.hypot(
+              f.group.position.x - j.group.position.x,
+              f.group.position.y - 1.0,
+              f.group.position.z - j.group.position.z
+            );
+            if (dj <= j.range) {
+              jamSum += j.power;
+            }
+          }
+        }
+        f.gpsJammed = f.gpsGuided && jamSum >= 50;
+        f.hullMat.color.setHex(f.gpsJammed ? 0xe879f9 : 0xf43f5e);
+        f.hullMat.emissive.setHex(f.gpsJammed ? 0xa21caf : 0xe11d48);
+
+        if (f.gpsJammed) {
+          // Lost GPS: wander / drift off-heading without tracking any target!
+          f.driftHeading += Math.sin(performance.now() * 0.002 + f.phase) * 1.1 * dt;
+          f.group.position.x += Math.sin(f.driftHeading) * f.speed * 0.75 * dt;
+          f.group.position.z += Math.cos(f.driftHeading) * f.speed * 0.75 * dt;
+          f.group.position.y = f.altitude + Math.sin(performance.now() * 0.006 + f.phase) * 1.2;
+          f.group.lookAt(
+            f.group.position.x + Math.sin(f.driftHeading) * 20,
+            f.group.position.y,
+            f.group.position.z + Math.cos(f.driftHeading) * 20
+          );
+          clampToArena(f.group.position);
+          continue;
+        }
+
         const tgt = getFlyerActiveTarget(f);
         if (!tgt) continue;
 
@@ -1808,7 +2230,6 @@ export function createTowerSim(scene, camera) {
 
         if (distXZ < hitDist) {
           if (tgt.kind === 'tower') {
-            // Attacker destroys prioritized Defender and continues to next priority item!
             destroyTower(tgt.unit);
             if (tgt.queueIndex >= 0) f.priorityList.splice(tgt.queueIndex, 1);
             statusText = `Attacker #${f.id} destroyed ${tgt.label}!`;
@@ -1816,7 +2237,9 @@ export function createTowerSim(scene, camera) {
             continue;
           } else {
             breaches++;
-            tgt.unit.flash = 1.0;
+            const base = tgt.unit;
+            base.flash = 1.0;
+            base.hp -= 1;
             if (selectedUnit && selectedUnit.kind === 'flyer' && selectedUnit.unit === f) {
               selectedUnit = null;
               draggingExisting = false;
@@ -1824,79 +2247,104 @@ export function createTowerSim(scene, camera) {
             spawnBurst(f.group.position, 0xf43f5e);
             disposeGroup(f.group);
             flyers.splice(i, 1);
-            statusText = `Attacker #${f.id} reached ${tgt.label}!`;
+            if (base.hp <= 0 && bases.length > 1) {
+              const bIdx = bases.indexOf(base);
+              if (bIdx !== -1) {
+                if (selectedUnit && selectedUnit.kind === 'base' && selectedUnit.unit === base) {
+                  selectedUnit = null;
+                }
+                spawnBurst(base.group.position, 0xfbbf24);
+                disposeGroup(base.group);
+                bases.splice(bIdx, 1);
+              }
+              statusText = `Attacker #${f.id} destroyed Base #${base.id}!`;
+            } else {
+              statusText = `Attacker #${f.id} hit ${tgt.label} (${Math.max(0, base.hp)}/${base.maxHp} HP)!`;
+            }
             emitHud();
             continue;
           }
         }
 
-        // Move toward target horizontally while smoothly adjusting altitude near low targets
         const dirXZ = new THREE.Vector3(toTgt.x, 0, toTgt.z).normalize();
+        f.driftHeading = Math.atan2(dirXZ.x, dirXZ.z);
         f.group.position.x += dirXZ.x * f.speed * dt;
         f.group.position.z += dirXZ.z * f.speed * dt;
         f.group.position.y = f.altitude + Math.sin(performance.now() * 0.006 + f.phase) * 0.8;
         f.group.lookAt(tgt.pos.x, f.group.position.y, tgt.pos.z);
       }
 
-      // Per-tower 3D sensor detection & firing (Laser, Cone, Scatter, Missile)
+      // 2. Per-tower Target Selection, Slew Rate, and Weapon Firing
       const muzzlePos = new THREE.Vector3();
       const aimDir = new THREE.Vector3();
       const candDir = new THREE.Vector3();
+      const desiredQuat = new THREE.Quaternion();
+      const lookMat = new THREE.Matrix4();
+      const upVec = new THREE.Vector3(0, 1, 0);
       const CONE_HALF_ANGLE = 0.55;
 
       for (const t of towers) {
         t.cooldown = Math.max(0, t.cooldown - dt);
+        t.beamLine.visible = false;
 
-        let nearestIdx = -1;
-        let nearestDist = Infinity;
-        for (let i = 0; i < flyers.length; i++) {
-          const f = flyers[i];
-          const d = Math.hypot(
-            f.group.position.x - t.group.position.x,
-            f.group.position.y - 0.76,
-            f.group.position.z - t.group.position.z
-          );
-          if (d <= t.sensorRange && d < nearestDist) {
-            if (buildingsBlockSensors && gisEnabled && gisBuildingsMesh) {
-              losOrigin.set(t.group.position.x, 3.0, t.group.position.z);
-              losDir.subVectors(f.group.position, losOrigin);
-              const losDist = losDir.length();
-              losDir.normalize();
-              raycaster.set(losOrigin, losDir);
-              raycaster.far = losDist;
-              const blocked = raycaster.intersectObject(gisBuildingsMesh, false);
-              raycaster.far = Infinity;
-              if (blocked.length > 0 && blocked[0].distance < losDist - 1) continue;
-            }
-            nearestDist = d;
-            nearestIdx = i;
-          }
-        }
+        const { idx: targetIdx, dist: targetDist } = selectTowerTarget(t);
+        const detected = targetIdx !== -1;
 
-        const detected = nearestIdx !== -1;
         t.domeMat.color.setHex(t.baseColor);
         t.domeMat.opacity = detected ? 0.16 : 0.07;
         t.ringMat.color.setHex(detected ? 0xf8fafc : t.baseColor);
 
-        if (detected && t.cooldown <= 0) {
-          const target = flyers[nearestIdx];
-          t.head.lookAt(target.group.position);
+        if (!detected) continue;
+
+        const target = flyers[targetIdx];
+        const visS = t.unitVisual.scale.x;
+        muzzlePos.set(t.group.position.x, 0.76 * visS, t.group.position.z);
+
+        // Smooth slew rate rotation toward target
+        lookMat.lookAt(target.group.position, t.head.getWorldPosition(new THREE.Vector3()), upVec);
+        desiredQuat.setFromRotationMatrix(lookMat);
+        const maxAngleStep = THREE.MathUtils.degToRad(t.slewRate) * dt;
+        const angleDiff = t.head.quaternion.angleTo(desiredQuat);
+        t.head.quaternion.rotateTowards(desiredQuat, maxAngleStep);
+
+        const aligned = angleDiff <= 0.12; // within ~7 degrees
+        if (!aligned) continue;
+
+        aimDir.subVectors(target.group.position, muzzlePos).normalize();
+
+        if (t.weaponType === 'laser') {
+          // Continuous dwell burn (takes laserDwell seconds scaled by target's Laser Resistance)
+          const posAttr = t.beamLine.geometry.attributes.position;
+          posAttr.setXYZ(0, muzzlePos.x, muzzlePos.y, muzzlePos.z);
+          posAttr.setXYZ(1, target.group.position.x, target.group.position.y, target.group.position.z);
+          posAttr.needsUpdate = true;
+          t.beamLine.visible = true;
+
+          const res = computeResistance(target, 'laser', targetDist);
+          const effDwell = Math.max(0.15, t.laserDwell) / Math.max(0.08, 1 - res);
+          target.heat += dt / effDwell;
+          if (target.heat >= 1) {
+            target.heat = 0;
+            damageFlyerAt(targetIdx, 1, 0x67e8f9);
+            emitHud();
+          }
+        } else if (t.cooldown <= 0) {
           t.cooldown = 1 / Math.max(0.1, t.fireRate);
-          const visS = t.unitVisual.scale.x;
-          muzzlePos.set(t.group.position.x, 0.76 * visS, t.group.position.z);
-          aimDir.subVectors(target.group.position, muzzlePos).normalize();
 
           if (t.weaponType === 'cone') {
             spawnConeFlash(muzzlePos, aimDir, t.sensorRange, CONE_HALF_ANGLE);
             for (let j = flyers.length - 1; j >= 0; j--) {
-              const fPos = flyers[j].group.position;
-              candDir.subVectors(fPos, muzzlePos);
+              const f = flyers[j];
+              candDir.subVectors(f.group.position, muzzlePos);
               const d = candDir.length();
               if (d <= t.sensorRange) {
                 candDir.normalize();
                 const angle = Math.acos(Math.max(-1, Math.min(1, aimDir.dot(candDir))));
                 if (angle <= CONE_HALF_ANGLE) {
-                  killFlyerAt(j, 0xfbbf24);
+                  const res = computeResistance(f, 'kinetic', d);
+                  if (Math.random() >= res) {
+                    damageFlyerAt(j, 1, 0xfbbf24);
+                  }
                 }
               }
             }
@@ -1904,22 +2352,21 @@ export function createTowerSim(scene, camera) {
           } else if (t.weaponType === 'scatter') {
             spawnScatterPellets(muzzlePos, aimDir, t.sensorRange);
           } else if (t.weaponType === 'missile') {
-            spawnMissile(muzzlePos, target, t.sensorRange);
-          } else {
-            spawnLaser(muzzlePos, target.group.position.clone());
-            killFlyerAt(nearestIdx, 0x67e8f9);
-            emitHud();
+            spawnMissile(muzzlePos, target, t);
           }
-        } else if (detected) {
-          t.head.lookAt(flyers[nearestIdx].group.position);
         }
+      }
+
+      // Cool down un-targeted flyers slowly
+      for (const f of flyers) {
+        if (f.heat > 0) f.heat = Math.max(0, f.heat - dt * 0.25);
       }
 
       if (running && flyers.length === 0 && pellets.length === 0 && missiles.length === 0) {
         running = false;
         statusText = breaches === 0
           ? `Wave cleared! ${kills} intercepted, 0 breaches.`
-          : `Wave ended: ${kills} intercepted, ${breaches} reached Base.`;
+          : `Wave ended: ${kills} intercepted, ${breaches} Base hits.`;
         emitHud();
       }
     }
