@@ -8,7 +8,7 @@
   <title>Three.js Lab — Offline 3D Playground</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=1.0.20" />
+  <link rel="stylesheet" href="styles.css?v=1.0.21" />
 </head>
 <body>
   <div id="viewport-wrap">
@@ -53,13 +53,14 @@
       </div>
     </div>
     <div class="map-key-items">
-      <span class="key-chip"><i style="background:#38bdf8"></i>Laser / Base</span>
-      <span class="key-chip"><i style="background:#fbbf24"></i>Cone</span>
-      <span class="key-chip"><i style="background:#c084fc"></i>Scatter</span>
-      <span class="key-chip"><i style="background:#fb923c"></i>Missile</span>
-      <span class="key-chip"><i style="background:#d946ef"></i>Jammer</span>
-      <span class="key-chip"><i style="background:#f43f5e"></i>Attacker</span>
-      <span class="key-chip"><i style="background:#0ea5e9"></i>Water</span>
+      <span class="key-chip"><i class="k-laser"></i>Laser / Base</span>
+      <span class="key-chip"><i class="k-cone"></i>Cone / RF</span>
+      <span class="key-chip"><i class="k-scatter"></i>Scatter</span>
+      <span class="key-chip"><i class="k-missile"></i>Missile</span>
+      <span class="key-chip"><i class="k-sensor"></i>Radar / EO-IR</span>
+      <span class="key-chip"><i class="k-jammer"></i>Jammer</span>
+      <span class="key-chip"><i class="k-flyer"></i>Attacker</span>
+      <span class="key-chip"><i class="k-water"></i>Water</span>
     </div>
   </aside>
 
@@ -116,12 +117,12 @@
         <div class="control-group">
           <div class="control-label">Base Color</div>
           <div class="swatch-row" id="color-swatches">
-            <button class="swatch active" type="button" data-color="#38bdf8" style="background:#38bdf8" aria-label="Cyan"></button>
-            <button class="swatch" type="button" data-color="#818cf8" style="background:#818cf8" aria-label="Indigo"></button>
-            <button class="swatch" type="button" data-color="#f472b6" style="background:#f472b6" aria-label="Pink"></button>
-            <button class="swatch" type="button" data-color="#34d399" style="background:#34d399" aria-label="Emerald"></button>
-            <button class="swatch" type="button" data-color="#fbbf24" style="background:#fbbf24" aria-label="Gold"></button>
-            <button class="swatch" type="button" data-color="#f8fafc" style="background:#f8fafc" aria-label="Silver"></button>
+            <button class="swatch active" type="button" data-color="#38bdf8" aria-label="Cyan"></button>
+            <button class="swatch" type="button" data-color="#818cf8" aria-label="Indigo"></button>
+            <button class="swatch" type="button" data-color="#f472b6" aria-label="Pink"></button>
+            <button class="swatch" type="button" data-color="#34d399" aria-label="Emerald"></button>
+            <button class="swatch" type="button" data-color="#fbbf24" aria-label="Gold"></button>
+            <button class="swatch" type="button" data-color="#f8fafc" aria-label="Silver"></button>
           </div>
         </div>
 
@@ -290,13 +291,17 @@
       <!-- LAB 6: 3D TOWER DEFENSE — GLOBAL MAP, SPAWN & SCENARIO PANEL -->
       <section class="lab-pane active" data-pane="tower">
         <p class="lab-blurb" id="td-status">
-          Click/drag units. Keys: D Defender, A Attacker, J Jammer, B Base, C Copy, Middle-Mouse Measure.
+          Click/drag units. Keys: D Defender, S Sensor, A Attacker, J Jammer, B Base, C Copy, Middle-Mouse Measure.
         </p>
 
         <div class="td-palette cols-2">
           <button id="btn-td-drag-tower" class="drag-card" type="button" data-td-drag="tower">
             <strong>🗼 Defender (D)</strong>
             <span>Drag or press D</span>
+          </button>
+          <button id="btn-td-drag-sensor" class="drag-card sensor" type="button" data-td-drag="sensor">
+            <strong>🛰️ Sensor (S)</strong>
+            <span>Drag or press S</span>
           </button>
           <button id="btn-td-drag-flyer" class="drag-card flyer" type="button" data-td-drag="flyer">
             <strong>🛸 Attacker (A)</strong>
@@ -306,15 +311,16 @@
             <strong>📡 GPS Jammer (J)</strong>
             <span>Drag or press J</span>
           </button>
-          <button id="btn-td-drag-base" class="drag-card base" type="button" data-td-drag="base">
-            <strong>🏛️ Base (B)</strong>
-            <span>Drag or press B</span>
+          <button id="btn-td-drag-base" class="drag-card base span-2" type="button" data-td-drag="base">
+            <strong>🏛️ Base Point (B)</strong>
+            <span>Drag or press B to place / move target base</span>
           </button>
         </div>
 
         <div class="game-hud-bar wrap-stats">
           <div class="game-score-box">Bases: <strong id="td-bases">1</strong></div>
           <div class="game-score-box">Towers: <strong id="td-towers">0</strong></div>
+          <div class="game-score-box">Sensors: <strong id="td-sensors">0</strong></div>
           <div class="game-score-box">Jammers: <strong id="td-jammers">0</strong></div>
           <div class="game-score-box">Flyers: <strong id="td-flyers">0</strong></div>
           <div class="game-score-box">Kills: <strong id="td-kills">0</strong></div>
@@ -405,10 +411,11 @@
         </div>
       </div>
 
-      <div class="chip-grid cols-3" id="td-default-cat-chips">
+      <div class="chip-grid cols-4" id="td-default-cat-chips">
         <button class="chip active" type="button" data-ucat="tower">Defender</button>
+        <button class="chip" type="button" data-ucat="sensor">Sensor</button>
         <button class="chip" type="button" data-ucat="flyer">Attacker</button>
-        <button class="chip" type="button" data-ucat="ewbase">Jammer / Base</button>
+        <button class="chip" type="button" data-ucat="ewbase">EW / Base</button>
       </div>
 
       <!-- DEFENDER CONFIG -->
@@ -424,6 +431,22 @@
         </div>
 
         <div class="control-group">
+          <div class="control-label">Onboard Sensor Type</div>
+          <div class="chip-grid cols-5" id="td-def-sensor-chips">
+            <button class="chip active" type="button" data-dsensor="radar">Radar</button>
+            <button class="chip" type="button" data-dsensor="eoir">EO/IR</button>
+            <button class="chip" type="button" data-dsensor="rf">RF</button>
+            <button class="chip" type="button" data-dsensor="acoustic">Acous</button>
+            <button class="chip" type="button" data-dsensor="none">C2 Only</button>
+          </div>
+        </div>
+
+        <label class="toggle-row">
+          <span>Use C2 Networked Sensors</span>
+          <input id="ctrl-td-c2recv" type="checkbox" checked />
+        </label>
+
+        <div class="control-group">
           <div class="control-label">Target Selection Rule</div>
           <div class="chip-grid cols-3" id="td-target-rule-chips">
             <button class="chip active" type="button" data-trule="nearest">Nearest</button>
@@ -433,8 +456,21 @@
         </div>
 
         <div class="control-group">
-          <div class="control-label"><span>Sensor Range</span><span class="val" id="val-td-range">550 m (~1804 ft)</span></div>
-          <input id="ctrl-td-range" type="range" min="50" max="2500" step="50" value="550" />
+          <div class="control-label"><span>Weapon Engagement Range</span><span class="val" id="val-td-wrange">650 m</span></div>
+          <div class="dist-row">
+            <input id="ctrl-td-wrange" type="range" min="0" max="1000" step="1" value="430" />
+            <input id="num-td-wrange" class="dist-num" type="number" min="0" max="200000" step="any" />
+            <button id="unit-td-wrange" class="mini-btn dist-unit" type="button" data-unit="m">m</button>
+          </div>
+        </div>
+
+        <div class="control-group" id="td-group-def-srange">
+          <div class="control-label"><span>Onboard Sensor Range</span><span class="val" id="val-td-srange">1,609 m (1.00 mi)</span></div>
+          <div class="dist-row">
+            <input id="ctrl-td-srange" type="range" min="0" max="1000" step="1" value="520" />
+            <input id="num-td-srange" class="dist-num" type="number" min="0" max="200000" step="any" />
+            <button id="unit-td-srange" class="mini-btn dist-unit" type="button" data-unit="m">m</button>
+          </div>
         </div>
 
         <div class="control-group">
@@ -463,12 +499,83 @@
         </div>
       </div>
 
+      <!-- STANDALONE SENSOR CONFIG -->
+      <div class="unit-section" id="td-sec-sensor" hidden>
+        <div class="control-group">
+          <div class="control-label">Sensor Modality</div>
+          <div class="chip-grid cols-4" id="td-sensor-type-chips">
+            <button class="chip active" type="button" data-stype="radar">Radar</button>
+            <button class="chip" type="button" data-stype="eoir">EO/IR</button>
+            <button class="chip" type="button" data-stype="rf">RF</button>
+            <button class="chip" type="button" data-stype="acoustic">Acoustic</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label"><span>Max Sensor Range (to 100 mi)</span><span class="val" id="val-td-surange">160,934 m (100.00 mi)</span></div>
+          <div class="dist-row">
+            <input id="ctrl-td-surange" type="range" min="0" max="1000" step="1" value="1000" />
+            <input id="num-td-surange" class="dist-num" type="number" min="0" max="200000" step="any" />
+            <button id="unit-td-surange" class="mini-btn dist-unit" type="button" data-unit="mi">mi</button>
+          </div>
+        </div>
+
+        <label class="toggle-row">
+          <span>Share Tracks on C2 Network</span>
+          <input id="ctrl-td-sc2" type="checkbox" checked />
+        </label>
+
+        <div class="detect-feed" id="td-sensor-live">Detecting: None</div>
+      </div>
+
       <!-- ATTACKER CONFIG -->
       <div class="unit-section" id="td-sec-attacker" hidden>
+        <div class="detect-feed" id="td-flyer-detected-by">Detected By: Undetected</div>
+
         <label class="toggle-row">
           <span>GPS-Guided (lost if jammed)</span>
           <input id="ctrl-td-gps" type="checkbox" checked />
         </label>
+
+        <div class="sensor-box">
+          <div class="control-label">Sensor Susceptibility (Max Detect Range)</div>
+
+          <div class="control-group">
+            <div class="control-label"><span>Radar Max Detect</span><span class="val" id="val-td-dradar">1,609 m (1.00 mi)</span></div>
+            <div class="dist-row">
+              <input id="ctrl-td-dradar" type="range" min="0" max="1000" step="1" value="520" />
+              <input id="num-td-dradar" class="dist-num" type="number" min="0" max="200000" step="any" />
+              <button id="unit-td-dradar" class="mini-btn dist-unit" type="button" data-unit="mi">mi</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-label"><span>EO / IR Max Detect</span><span class="val" id="val-td-deoir">400 m</span></div>
+            <div class="dist-row">
+              <input id="ctrl-td-deoir" type="range" min="0" max="1000" step="1" value="380" />
+              <input id="num-td-deoir" class="dist-num" type="number" min="0" max="200000" step="any" />
+              <button id="unit-td-deoir" class="mini-btn dist-unit" type="button" data-unit="m">m</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-label"><span>RF Sniffer Max Detect</span><span class="val" id="val-td-drf">1,200 m</span></div>
+            <div class="dist-row">
+              <input id="ctrl-td-drf" type="range" min="0" max="1000" step="1" value="490" />
+              <input id="num-td-drf" class="dist-num" type="number" min="0" max="200000" step="any" />
+              <button id="unit-td-drf" class="mini-btn dist-unit" type="button" data-unit="m">m</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-label"><span>Acoustic Max Detect</span><span class="val" id="val-td-dacoustic">250 m</span></div>
+            <div class="dist-row">
+              <input id="ctrl-td-dacoustic" type="range" min="0" max="1000" step="1" value="330" />
+              <input id="num-td-dacoustic" class="dist-num" type="number" min="0" max="200000" step="any" />
+              <button id="unit-td-dacoustic" class="mini-btn dist-unit" type="button" data-unit="m">m</button>
+            </div>
+          </div>
+        </div>
 
         <div class="control-group">
           <div class="control-label"><span>Flyer Speed</span><span class="val" id="val-td-speed">90 m/s (201 mph)</span></div>
@@ -597,6 +704,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=1.0.20"></script>
+  <script type="module" src="js/app.js?v=1.0.21"></script>
 </body>
 </html>

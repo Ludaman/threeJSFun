@@ -12,9 +12,9 @@ import {
   buildMaterial,
   createSwarmGroup,
   createCustomShaderMesh
-} from './scenes.js?v=1.0.20';
-import { createGameManager } from './games.js?v=1.0.20';
-import { createTowerSim } from './tower-sim.js?v=1.0.20';
+} from './scenes.js?v=1.0.21';
+import { createGameManager } from './games.js?v=1.0.21';
+import { createTowerSim } from './tower-sim.js?v=1.0.21';
 
 const canvas = document.getElementById('gl-canvas');
 const toastEl = document.getElementById('toast');
@@ -237,6 +237,7 @@ const tdCollapseUnitBtn = document.getElementById('btn-collapse-unit');
 const tdStatusEl = document.getElementById('td-status');
 const tdBasesEl = document.getElementById('td-bases');
 const tdTowersEl = document.getElementById('td-towers');
+const tdSensorsEl = document.getElementById('td-sensors');
 const tdJammersEl = document.getElementById('td-jammers');
 const tdFlyersEl = document.getElementById('td-flyers');
 const tdKillsEl = document.getElementById('td-kills');
@@ -250,8 +251,12 @@ const tdInspectorBtns = document.getElementById('td-inspector-btns');
 const tdDeleteBtn = document.getElementById('btn-td-delete');
 const tdDefaultCatChips = document.getElementById('td-default-cat-chips');
 const tdSecDefender = document.getElementById('td-sec-defender');
+const tdSecSensor = document.getElementById('td-sec-sensor');
 const tdSecAttacker = document.getElementById('td-sec-attacker');
 const tdSecEwBase = document.getElementById('td-sec-ewbase');
+const tdGroupDefSrange = document.getElementById('td-group-def-srange');
+const tdSensorLiveEl = document.getElementById('td-sensor-live');
+const tdFlyerDetectedByEl = document.getElementById('td-flyer-detected-by');
 const tdGroupRate = document.getElementById('td-group-rate');
 const tdGroupDwell = document.getElementById('td-group-dwell');
 const tdGroupMissilePk = document.getElementById('td-group-missile-pk');
@@ -358,12 +363,14 @@ function syncInspectorUI(insp) {
 
   const isDefaults = insp.mode === 'defaults';
   const isTower = insp.mode === 'tower';
+  const isSensor = insp.mode === 'sensor';
   const isFlyer = insp.mode === 'flyer';
   const isJammer = insp.mode === 'jammer';
   const isBase = insp.mode === 'base';
 
   tdDefaultCatChips.hidden = !isDefaults;
   tdSecDefender.hidden = isDefaults ? defaultUnitTab !== 'tower' : !isTower;
+  tdSecSensor.hidden = isDefaults ? defaultUnitTab !== 'sensor' : !isSensor;
   tdSecAttacker.hidden = isDefaults ? defaultUnitTab !== 'flyer' : !isFlyer;
   tdSecEwBase.hidden = isDefaults ? defaultUnitTab !== 'ewbase' : !(isJammer || isBase);
 
@@ -388,10 +395,35 @@ function syncInspectorUI(insp) {
     tdGroupMissileBlast.hidden = !isMissile;
   }
 
+  if (insp.sensorType !== undefined) {
+    document.querySelectorAll('#td-def-sensor-chips .chip').forEach((c) => {
+      c.classList.toggle('active', c.dataset.dsensor === insp.sensorType);
+    });
+    tdGroupDefSrange.hidden = insp.sensorType === 'none';
+  }
+  if (insp.c2Receive !== undefined) {
+    document.getElementById('ctrl-td-c2recv').checked = !!insp.c2Receive;
+  }
+
   if (insp.targetRule) {
     document.querySelectorAll('#td-target-rule-chips .chip').forEach((c) => {
       c.classList.toggle('active', c.dataset.trule === insp.targetRule);
     });
+  }
+
+  if (insp.sensorUnitType !== undefined) {
+    document.querySelectorAll('#td-sensor-type-chips .chip').forEach((c) => {
+      c.classList.toggle('active', c.dataset.stype === insp.sensorUnitType);
+    });
+  }
+  if (insp.sensorC2 !== undefined) {
+    document.getElementById('ctrl-td-sc2').checked = !!insp.sensorC2;
+  }
+  if (insp.detectSummary !== undefined) {
+    tdSensorLiveEl.textContent = `Detecting: ${insp.detectSummary}`;
+  }
+  if (insp.detectedByText !== undefined) {
+    tdFlyerDetectedByEl.textContent = `Detected By: ${insp.detectedByText}`;
   }
 
   if (insp.priorityPreset) {
@@ -406,10 +438,14 @@ function syncInspectorUI(insp) {
     });
   }
 
-  if (insp.sensorRange !== undefined) {
-    document.getElementById('ctrl-td-range').value = String(insp.sensorRange);
-    document.getElementById('val-td-range').textContent = `${insp.sensorRange} m (~${Math.round(insp.sensorRange * 3.28)} ft)`;
-  }
+  if (insp.weaponRange !== undefined) syncDistCtrl('weaponRange', insp.weaponRange);
+  if (insp.sensorRange !== undefined) syncDistCtrl('sensorRange', insp.sensorRange);
+  if (insp.sensorUnitRange !== undefined) syncDistCtrl('sensorUnitRange', insp.sensorUnitRange);
+  if (insp.detectRadar !== undefined) syncDistCtrl('detectRadar', insp.detectRadar);
+  if (insp.detectEoir !== undefined) syncDistCtrl('detectEoir', insp.detectEoir);
+  if (insp.detectRf !== undefined) syncDistCtrl('detectRf', insp.detectRf);
+  if (insp.detectAcoustic !== undefined) syncDistCtrl('detectAcoustic', insp.detectAcoustic);
+
   if (insp.slewRate !== undefined) {
     document.getElementById('ctrl-td-slew').value = String(insp.slewRate);
     document.getElementById('val-td-slew').textContent = `${insp.slewRate}°/s`;
@@ -473,9 +509,10 @@ function syncInspectorUI(insp) {
   }
 }
 
-towerSim.setHudListener(({ running, simSpeed, bases, towers, jammers, flyers, kills, breaches, arenaMeters, cellMeters, rulerMeters, gis, inspector, statusText }) => {
+towerSim.setHudListener(({ running, simSpeed, bases, towers, sensors, jammers, flyers, kills, breaches, arenaMeters, cellMeters, rulerMeters, gis, inspector, statusText }) => {
   if (bases !== undefined) tdBasesEl.textContent = String(bases);
   tdTowersEl.textContent = String(towers);
+  if (sensors !== undefined) tdSensorsEl.textContent = String(sensors);
   if (jammers !== undefined) tdJammersEl.textContent = String(jammers);
   tdFlyersEl.textContent = String(flyers);
   tdKillsEl.textContent = String(kills);
@@ -585,12 +622,12 @@ function syncModeVisibility() {
   leftDockTitle.textContent = isTower ? 'Sim & Map Controls' : 'Lab Controls';
 
   if (isTower) {
-    camera.near = 1.5;
-    camera.far = 45000;
+    camera.near = 2.0;
+    camera.far = 500000;
     camera.updateProjectionMatrix();
     scene.fog.density = 0;
     controls.minDistance = 4;
-    controls.maxDistance = 26000;
+    controls.maxDistance = 120000;
     controls.zoomSpeed = 1.6;
     controls.mouseButtons.MIDDLE = null;
     const view = towerSim.getDefaultCameraView();
@@ -973,13 +1010,13 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (state.mode === 'tower' && !e.repeat) {
-    if (e.code === 'KeyA' || e.code === 'KeyD' || e.code === 'KeyB' || e.code === 'KeyJ') {
-      const kind = e.code === 'KeyA' ? 'flyer' : e.code === 'KeyB' ? 'base' : e.code === 'KeyJ' ? 'jammer' : 'tower';
+    if (e.code === 'KeyA' || e.code === 'KeyD' || e.code === 'KeyB' || e.code === 'KeyJ' || e.code === 'KeyS') {
+      const kind = e.code === 'KeyA' ? 'flyer' : e.code === 'KeyB' ? 'base' : e.code === 'KeyJ' ? 'jammer' : e.code === 'KeyS' ? 'sensor' : 'tower';
       const elUnder = document.elementFromPoint(lastPointerPos.x, lastPointerPos.y);
       if (elUnder === canvas) {
         towerSim.dropUnit(kind, lastPointerPos.x, lastPointerPos.y, canvas.getBoundingClientRect());
       } else {
-        const keyLabel = e.code === 'KeyA' ? 'A' : e.code === 'KeyB' ? 'B' : e.code === 'KeyJ' ? 'J' : 'D';
+        const keyLabel = e.code === 'KeyA' ? 'A' : e.code === 'KeyB' ? 'B' : e.code === 'KeyJ' ? 'J' : e.code === 'KeyS' ? 'S' : 'D';
         showToast(`Move mouse over the 3D arena and press ${keyLabel}`);
       }
     } else if (e.code === 'KeyC') {
@@ -987,7 +1024,7 @@ window.addEventListener('keydown', (e) => {
       const copied = elUnder === canvas
         ? towerSim.duplicateSelected(lastPointerPos.x, lastPointerPos.y, canvas.getBoundingClientRect())
         : towerSim.duplicateSelected();
-      if (!copied) showToast('Select a Defender, Jammer, Attacker, or Base first to copy with C');
+      if (!copied) showToast('Select a Defender, Sensor, Jammer, Attacker, or Base first to copy with C');
     } else if (e.code === 'Space') {
       e.preventDefault();
       towerSim.togglePlay();
@@ -1021,10 +1058,83 @@ let measureToolActive = false;
 let dragStartPos = { x: 0, y: 0 };
 let lastPointerPos = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
 const dragTowerBtn = document.getElementById('btn-td-drag-tower');
+const dragSensorBtn = document.getElementById('btn-td-drag-sensor');
 const dragFlyerBtn = document.getElementById('btn-td-drag-flyer');
 const dragJammerBtn = document.getElementById('btn-td-drag-jammer');
 const dragBaseBtn = document.getElementById('btn-td-drag-base');
 const tdMeasureBtn = document.getElementById('btn-td-measure');
+
+const DIST_MIN_NZ = 10;
+const DIST_MAX_M = 160934; // 100.00 miles
+const distControllers = {};
+
+function metersToLogSlider(m, allowZero) {
+  if (allowZero && m <= 0) return 0;
+  const clamped = Math.max(DIST_MIN_NZ, Math.min(DIST_MAX_M, m));
+  const t = Math.log(clamped / DIST_MIN_NZ) / Math.log(DIST_MAX_M / DIST_MIN_NZ);
+  return allowZero ? Math.round(1 + t * 999) : Math.round(t * 1000);
+}
+
+function logSliderToMeters(pos, allowZero) {
+  if (allowZero && pos <= 0) return 0;
+  if (pos >= 999) return DIST_MAX_M;
+  const t = allowZero ? (pos - 1) / 999 : pos / 1000;
+  const raw = DIST_MIN_NZ * Math.pow(DIST_MAX_M / DIST_MIN_NZ, Math.max(0, Math.min(1, t)));
+  if (raw < 100) return Math.round(raw / 5) * 5;
+  if (raw < 1000) return Math.round(raw / 10) * 10;
+  if (raw < 10000) return Math.round(raw / 50) * 50;
+  if (raw < 50000) return Math.round(raw / 250) * 250;
+  return Math.round(raw / 500) * 500;
+}
+
+function formatDistanceValue(m) {
+  if (m <= 0) return '0 m (Immune)';
+  if (m >= 1000) return `${Math.round(m).toLocaleString()} m (${(m / 1609.344).toFixed(2)} mi)`;
+  return `${Math.round(m)} m (~${Math.round(m * 3.28084)} ft)`;
+}
+
+function syncDistCtrl(key, meters) {
+  const ctrl = distControllers[key];
+  if (!ctrl) return;
+  ctrl.currentMeters = meters;
+  ctrl.slider.value = String(metersToLogSlider(meters, ctrl.allowZero));
+  ctrl.valEl.textContent = formatDistanceValue(meters);
+  if (document.activeElement !== ctrl.numEl) {
+    const unit = ctrl.unitBtn.dataset.unit || 'm';
+    ctrl.numEl.value = unit === 'mi' ? String(+(meters / 1609.344).toFixed(2)) : String(Math.round(meters));
+  }
+}
+
+function registerDistControl({ key, sliderId, numId, unitId, valId, allowZero = true }) {
+  const slider = document.getElementById(sliderId);
+  const numEl = document.getElementById(numId);
+  const unitBtn = document.getElementById(unitId);
+  const valEl = document.getElementById(valId);
+  const ctrl = { key, slider, numEl, unitBtn, valEl, allowZero, currentMeters: 0 };
+  distControllers[key] = ctrl;
+
+  slider.addEventListener('input', () => {
+    const meters = logSliderToMeters(parseInt(slider.value, 10), allowZero);
+    towerSim.setSetting(key, meters);
+  });
+
+  numEl.addEventListener('input', () => {
+    const raw = parseFloat(numEl.value);
+    if (Number.isNaN(raw)) return;
+    const unit = unitBtn.dataset.unit || 'm';
+    const m = Math.max(allowZero ? 0 : DIST_MIN_NZ, Math.min(DIST_MAX_M, Math.round(unit === 'mi' ? raw * 1609.344 : raw)));
+    towerSim.setSetting(key, m);
+  });
+
+  unitBtn.addEventListener('click', () => {
+    const nextUnit = unitBtn.dataset.unit === 'mi' ? 'm' : 'mi';
+    unitBtn.dataset.unit = nextUnit;
+    unitBtn.textContent = nextUnit;
+    numEl.value = nextUnit === 'mi'
+      ? String(+(ctrl.currentMeters / 1609.344).toFixed(2))
+      : String(Math.round(ctrl.currentMeters));
+  });
+}
 
 function setMeasureTool(active) {
   measureToolActive = active;
@@ -1048,6 +1158,12 @@ wireChipGroup('td-simspeed-chips', 'simspeed', (val) => {
 wireChipGroup('td-weapon-chips', 'weapon', (val) => {
   towerSim.setSetting('weaponType', val);
 });
+wireChipGroup('td-def-sensor-chips', 'dsensor', (val) => {
+  towerSim.setSetting('sensorType', val);
+});
+wireChipGroup('td-sensor-type-chips', 'stype', (val) => {
+  towerSim.setSetting('sensorUnitType', val);
+});
 wireChipGroup('td-target-rule-chips', 'trule', (val) => {
   towerSim.setSetting('targetRule', val);
 });
@@ -1061,6 +1177,7 @@ wireChipGroup('td-preset-chips', 'preset', (val) => {
 function setArmedKind(kind) {
   armedPlaceKind = kind;
   dragTowerBtn.classList.toggle('active', kind === 'tower');
+  dragSensorBtn.classList.toggle('active', kind === 'sensor');
   dragFlyerBtn.classList.toggle('active', kind === 'flyer');
   dragJammerBtn.classList.toggle('active', kind === 'jammer');
   dragBaseBtn.classList.toggle('active', kind === 'base');
@@ -1215,6 +1332,21 @@ jPowerInput.addEventListener('input', () => {
 
 bindRange('ctrl-td-bhp', 'val-td-bhp', (v) => towerSim.setSetting('baseHp', v));
 
+document.getElementById('ctrl-td-c2recv').addEventListener('change', (e) => {
+  towerSim.setSetting('c2Receive', e.target.checked);
+});
+document.getElementById('ctrl-td-sc2').addEventListener('change', (e) => {
+  towerSim.setSetting('sensorC2', e.target.checked);
+});
+
+registerDistControl({ key: 'weaponRange', sliderId: 'ctrl-td-wrange', numId: 'num-td-wrange', unitId: 'unit-td-wrange', valId: 'val-td-wrange', allowZero: false });
+registerDistControl({ key: 'sensorRange', sliderId: 'ctrl-td-srange', numId: 'num-td-srange', unitId: 'unit-td-srange', valId: 'val-td-srange', allowZero: true });
+registerDistControl({ key: 'sensorUnitRange', sliderId: 'ctrl-td-surange', numId: 'num-td-surange', unitId: 'unit-td-surange', valId: 'val-td-surange', allowZero: true });
+registerDistControl({ key: 'detectRadar', sliderId: 'ctrl-td-dradar', numId: 'num-td-dradar', unitId: 'unit-td-dradar', valId: 'val-td-dradar', allowZero: true });
+registerDistControl({ key: 'detectEoir', sliderId: 'ctrl-td-deoir', numId: 'num-td-deoir', unitId: 'unit-td-deoir', valId: 'val-td-deoir', allowZero: true });
+registerDistControl({ key: 'detectRf', sliderId: 'ctrl-td-drf', numId: 'num-td-drf', unitId: 'unit-td-drf', valId: 'val-td-drf', allowZero: true });
+registerDistControl({ key: 'detectAcoustic', sliderId: 'ctrl-td-dacoustic', numId: 'num-td-dacoustic', unitId: 'unit-td-dacoustic', valId: 'val-td-dacoustic', allowZero: true });
+
 const speedInput = document.getElementById('ctrl-td-speed');
 const speedOut = document.getElementById('val-td-speed');
 speedInput.addEventListener('input', () => {
@@ -1224,13 +1356,6 @@ speedInput.addEventListener('input', () => {
   towerSim.setSetting('enemySpeed', v);
 });
 
-const rangeInput = document.getElementById('ctrl-td-range');
-const rangeOut = document.getElementById('val-td-range');
-rangeInput.addEventListener('input', () => {
-  const v = parseFloat(rangeInput.value);
-  rangeOut.textContent = `${v} m (~${Math.round(v * 3.28)} ft)`;
-  towerSim.setSetting('sensorRange', v);
-});
 const altInput = document.getElementById('ctrl-td-alt');
 const altOut = document.getElementById('val-td-alt');
 altInput.addEventListener('input', () => {
