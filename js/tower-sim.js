@@ -278,7 +278,9 @@ export function createTowerSim(scene, camera) {
     return pos;
   }
 
-  function createBase(x, z) {
+  function createBase(x, z, opts = {}) {
+    const id = opts.id ?? nextBaseId++;
+    nextBaseId = Math.max(nextBaseId, id + 1);
     const group = new THREE.Group();
     group.position.set(x, 0, z);
 
@@ -315,7 +317,7 @@ export function createTowerSim(scene, camera) {
     root.add(group);
 
     const base = {
-      id: nextBaseId++,
+      id,
       group,
       core,
       coreMat,
@@ -444,8 +446,10 @@ export function createTowerSim(scene, camera) {
     group.add(unitVisual, dome, ring);
     root.add(group);
 
+    const id = opts.id ?? nextTowerId++;
+    nextTowerId = Math.max(nextTowerId, id + 1);
     const tower = {
-      id: nextTowerId++,
+      id,
       group,
       unitVisual,
       head,
@@ -621,8 +625,10 @@ export function createTowerSim(scene, camera) {
     group.add(unitVisual, dropLine, groundMarker);
     root.add(group);
 
+    const id = opts.id ?? nextFlyerId++;
+    nextFlyerId = Math.max(nextFlyerId, id + 1);
     const flyer = {
-      id: nextFlyerId++,
+      id,
       group,
       unitVisual,
       dropLine,
@@ -1062,6 +1068,86 @@ export function createTowerSim(scene, camera) {
     setBuildingsBlockSensors(flag) {
       buildingsBlockSensors = flag;
       emitHud();
+    },
+    exportScenario() {
+      return {
+        version: 1,
+        defaults: { ...defaults },
+        gisEnabled,
+        buildingsBlockSensors,
+        bases: bases.map((b) => ({
+          id: b.id,
+          x: Number(b.group.position.x.toFixed(2)),
+          z: Number(b.group.position.z.toFixed(2))
+        })),
+        towers: towers.map((t) => ({
+          id: t.id,
+          x: Number(t.group.position.x.toFixed(2)),
+          z: Number(t.group.position.z.toFixed(2)),
+          weaponType: t.weaponType,
+          fireRate: t.fireRate,
+          sensorRange: t.sensorRange
+        })),
+        flyers: flyers.map((f) => ({
+          id: f.id,
+          x: Number(f.group.position.x.toFixed(2)),
+          z: Number(f.group.position.z.toFixed(2)),
+          speed: f.speed,
+          altitude: f.altitude,
+          priorityList: f.priorityList.map((e) => ({ ...e }))
+        }))
+      };
+    },
+    importScenario(snap) {
+      if (!snap || !Array.isArray(snap.bases)) return false;
+      running = false;
+      kills = 0;
+      breaches = 0;
+      selectedUnit = null;
+      draggingExisting = false;
+
+      while (towers.length) disposeGroup(towers.pop().group);
+      while (flyers.length) disposeGroup(flyers.pop().group);
+      while (bases.length) disposeGroup(bases.pop().group);
+      clearProjectiles();
+
+      if (snap.defaults) Object.assign(defaults, snap.defaults);
+      if (typeof snap.gisEnabled === 'boolean') gisEnabled = snap.gisEnabled;
+      if (typeof snap.buildingsBlockSensors === 'boolean') buildingsBlockSensors = snap.buildingsBlockSensors;
+
+      nextBaseId = 1;
+      nextTowerId = 1;
+      nextFlyerId = 1;
+
+      rebuildArenaMesh();
+
+      for (const b of snap.bases) {
+        createBase(b.x, b.z, { id: b.id });
+      }
+      if (bases.length === 0) {
+        const mainPos = getDefaultMainBasePos();
+        createBase(mainPos.x, mainPos.z);
+      }
+      for (const t of snap.towers || []) {
+        createTower(t.x, t.z, {
+          id: t.id,
+          weaponType: t.weaponType,
+          fireRate: t.fireRate,
+          sensorRange: t.sensorRange
+        });
+      }
+      for (const f of snap.flyers || []) {
+        createFlyer(f.x, f.z, {
+          id: f.id,
+          speed: f.speed,
+          altitude: f.altitude,
+          priorityList: f.priorityList
+        });
+      }
+
+      statusText = `Recalled scenario (${bases.length} base, ${towers.length} towers, ${flyers.length} flyers).`;
+      emitHud();
+      return true;
     },
     setHudListener(fn) {
       onHudUpdate = fn;

@@ -12,9 +12,9 @@ import {
   buildMaterial,
   createSwarmGroup,
   createCustomShaderMesh
-} from './scenes.js?v=1.0.15';
-import { createGameManager } from './games.js?v=1.0.15';
-import { createTowerSim } from './tower-sim.js?v=1.0.15';
+} from './scenes.js?v=1.0.16';
+import { createGameManager } from './games.js?v=1.0.16';
+import { createTowerSim } from './tower-sim.js?v=1.0.16';
 
 const canvas = document.getElementById('gl-canvas');
 const toastEl = document.getElementById('toast');
@@ -397,6 +397,12 @@ towerSim.setHudListener(({ running, bases, towers, flyers, kills, breaches, aren
   if (arenaMeters) {
     const miles = (arenaMeters / 1609).toFixed(2);
     tdArenaSizeEl.textContent = `${arenaMeters}m (${miles} mi)`;
+    const scaleEl = document.getElementById('ctrl-td-scale');
+    const scaleLabel = document.getElementById('val-td-scale');
+    if (scaleEl && scaleLabel) {
+      scaleEl.value = String(arenaMeters);
+      scaleLabel.textContent = `${arenaMeters.toLocaleString()} m (${(arenaMeters / 1609).toFixed(1)} mi)`;
+    }
   }
   if (cellMeters && rulerMeters) {
     tdScaleLegendEl.innerHTML = `Gold ruler: <strong>${rulerMeters}m</strong> • 1 cell: <strong>${cellMeters}m</strong>`;
@@ -835,7 +841,7 @@ const keyDirMap = {
   KeyS: 'down'
 };
 window.addEventListener('keydown', (e) => {
-  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
 
   if (state.mode === 'games') {
     const dir = keyDirMap[e.code];
@@ -1030,6 +1036,95 @@ document.getElementById('ctrl-td-geojson').addEventListener('change', async (e) 
   }
   e.target.value = '';
 });
+
+// LocalStorage scenario save / recall
+const SCENARIO_STORAGE_KEY = 'threejs-lab:tower-scenarios:v1';
+const tdSaveNameInput = document.getElementById('td-save-name');
+const tdSaveSelect = document.getElementById('td-save-select');
+
+function readSavedScenarios() {
+  try {
+    const raw = localStorage.getItem(SCENARIO_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeSavedScenarios(map) {
+  try {
+    localStorage.setItem(SCENARIO_STORAGE_KEY, JSON.stringify(map));
+    return true;
+  } catch {
+    showToast('Could not write to localStorage');
+    return false;
+  }
+}
+
+function refreshSavedScenarioList(preferredName) {
+  const map = readSavedScenarios();
+  const names = Object.keys(map);
+  const prev = preferredName || tdSaveSelect.value;
+  tdSaveSelect.innerHTML = '';
+  if (names.length === 0) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = 'No saved scenarios yet';
+    tdSaveSelect.appendChild(opt);
+    return;
+  }
+  for (const name of names) {
+    const opt = document.createElement('option');
+    opt.value = name;
+    const item = map[name];
+    const tCount = (item.towers || []).length;
+    const fCount = (item.flyers || []).length;
+    opt.textContent = `${name} (${tCount}T / ${fCount}F)`;
+    tdSaveSelect.appendChild(opt);
+  }
+  if (names.includes(prev)) tdSaveSelect.value = prev;
+}
+
+document.getElementById('btn-td-save').addEventListener('click', () => {
+  const map = readSavedScenarios();
+  let name = tdSaveNameInput.value.trim();
+  if (!name) {
+    let n = Object.keys(map).length + 1;
+    while (map[`Scenario ${n}`]) n++;
+    name = `Scenario ${n}`;
+  }
+  map[name] = towerSim.exportScenario();
+  if (writeSavedScenarios(map)) {
+    tdSaveNameInput.value = '';
+    refreshSavedScenarioList(name);
+    showToast(`Saved "${name}" to local memory`);
+  }
+});
+
+document.getElementById('btn-td-load').addEventListener('click', () => {
+  const name = tdSaveSelect.value;
+  if (!name) return;
+  const map = readSavedScenarios();
+  const snap = map[name];
+  if (!snap) return;
+  if (towerSim.importScenario(snap)) {
+    showToast(`Recalled "${name}"`);
+  }
+});
+
+document.getElementById('btn-td-del-save').addEventListener('click', () => {
+  const name = tdSaveSelect.value;
+  if (!name) return;
+  const map = readSavedScenarios();
+  delete map[name];
+  if (writeSavedScenarios(map)) {
+    refreshSavedScenarioList();
+    showToast(`Deleted "${name}"`);
+  }
+});
+
+refreshSavedScenarioList();
 bindRange('ctrl-shader-amp', 'val-shader-amp', (v) => {
   state.shaderAmp = v;
   shaderData.uniforms.uAmp.value = v;

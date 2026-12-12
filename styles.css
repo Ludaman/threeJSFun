@@ -767,6 +767,34 @@ input[type="range"] {
   }
 }
 
+.save-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.save-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.save-row input,
+.save-row select {
+  flex: 1;
+  min-width: 0;
+  background: #0f172a;
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 5px 7px;
+  font-size: 11px;
+}
+
 /* Field Guide Modal */
 .modal-backdrop {
   position: fixed;

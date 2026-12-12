@@ -8,7 +8,7 @@
   <title>Three.js Lab — Offline 3D Playground</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=1.0.15" />
+  <link rel="stylesheet" href="styles.css?v=1.0.16" />
 </head>
 <body>
   <div id="viewport-wrap">
@@ -399,6 +399,19 @@
           </div>
         </div>
 
+        <div class="save-panel">
+          <div class="control-label">Saved Scenarios (Local Memory)</div>
+          <div class="save-row">
+            <input id="td-save-name" type="text" maxlength="40" placeholder="Scenario name (e.g. Airfield Raid)" />
+            <button id="btn-td-save" class="mini-btn" type="button">Save</button>
+          </div>
+          <div class="save-row">
+            <select id="td-save-select" aria-label="Saved scenarios"></select>
+            <button id="btn-td-load" class="mini-btn" type="button">Load</button>
+            <button id="btn-td-del-save" class="mini-btn danger" type="button">Del</button>
+          </div>
+        </div>
+
         <div class="td-actions">
           <button id="btn-td-play" class="hud-btn play-btn" type="button">▶ Play</button>
           <button id="btn-td-sample" class="hud-btn" type="button">Sample</button>
@@ -460,6 +473,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=1.0.15"></script>
+  <script type="module" src="js/app.js?v=1.0.16"></script>
 </body>
 </html>
