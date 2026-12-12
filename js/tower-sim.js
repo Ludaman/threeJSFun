@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three/three.module.js';
+import { buildGisGroup } from './gis-layer.js?v=1.0.12';
 
 /**
  * 3D Tower Defense & Sensor Sandbox (1 unit = 1 meter ≈ 3.3 ft):
@@ -50,6 +51,17 @@ export function createTowerSim(scene, camera) {
   const missiles = [];
   const bursts = [];
 
+  let activeGeoJson = null;
+  let activeMapLabel = 'Rome, NY';
+  let gisGroup = null;
+  let gisBuildingsMesh = null;
+  let gisEnabled = true;
+  let buildingsBlockSensors = false;
+  let gisLoading = false;
+  let gisStats = null;
+  const losOrigin = new THREE.Vector3();
+  const losDir = new THREE.Vector3();
+
   const WEAPON_STYLE = {
     laser: { color: 0x38bdf8, label: 'Laser' },
     cone: { color: 0xfbbf24, label: 'Cone' },
@@ -69,6 +81,7 @@ export function createTowerSim(scene, camera) {
   // Arena floor + grid + scale ruler
   const arenaGroup = new THREE.Group();
   root.add(arenaGroup);
+  let arenaGrid = null;
 
   // Selection highlight ring & target path preview lines
   const selectionRing = new THREE.Mesh(
@@ -104,6 +117,9 @@ export function createTowerSim(scene, camera) {
 
     const grid = new THREE.GridHelper(size, divisions, 0x38bdf8, 0x1e293b);
     grid.position.y = 0.15;
+    grid.material.transparent = true;
+    grid.material.opacity = gisEnabled && gisGroup ? 0.25 : 0.75;
+    arenaGrid = grid;
     arenaGroup.add(grid);
 
     const borderGeom = new THREE.BufferGeometry().setFromPoints([
@@ -125,6 +141,46 @@ export function createTowerSim(scene, camera) {
       const tick = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.4, 7), rulerMat);
       tick.position.set(-half + 20 + (rulerLen * i) / 4, 0.8, half - 18);
       arenaGroup.add(tick);
+    }
+
+    if (typeof rebuildGisLayer === 'function') rebuildGisLayer();
+  }
+
+  function rebuildGisLayer() {
+    if (gisGroup) {
+      root.remove(gisGroup);
+      gisGroup.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) obj.material.dispose();
+      });
+      gisGroup = null;
+      gisBuildingsMesh = null;
+    }
+    if (!activeGeoJson) return;
+    const built = buildGisGroup(activeGeoJson, getHalf());
+    gisGroup = built.group;
+    gisBuildingsMesh = built.buildingsMesh;
+    gisStats = built.stats;
+    gisGroup.visible = gisEnabled;
+    root.add(gisGroup);
+  }
+
+  async function ensureDefaultMapLoaded() {
+    if (activeGeoJson || gisLoading) return;
+    gisLoading = true;
+    try {
+      const res = await fetch('./maps/rome.geojson');
+      if (res.ok) {
+        activeGeoJson = await res.json();
+        activeMapLabel = 'Rome, NY';
+        rebuildArenaMesh();
+        statusText = `Loaded ${activeMapLabel} GIS map (${gisStats.buildings} buildings, ${gisStats.roads} roads).`;
+        emitHud();
+      }
+    } catch {
+      // Offline or missing map fallback silently
+    } finally {
+      gisLoading = false;
     }
   }
   rebuildArenaMesh();
@@ -632,6 +688,7 @@ export function createTowerSim(scene, camera) {
       arenaMeters: defaults.arenaMeters,
       cellMeters: Math.round(defaults.arenaMeters / divisions),
       rulerMeters: Math.round(Math.min(200, defaults.arenaMeters * 0.5)),
+      gis: gisStats ? { ...gisStats, label: activeMapLabel, enabled: gisEnabled, blockLos: buildingsBlockSensors } : null,
       inspector: getActiveInspectorState(),
       statusText
     });
@@ -919,6 +976,7 @@ export function createTowerSim(scene, camera) {
     setVisible(vis) {
       root.visible = vis;
       if (vis) {
+        ensureDefaultMapLoaded();
         if (bases.length === 0) {
           loadSampleSetup();
         } else {
@@ -931,6 +989,24 @@ export function createTowerSim(scene, camera) {
         flyerGhost.visible = false;
         baseGhost.visible = false;
       }
+    },
+    setGeoJson(geojson, label = 'Custom Map') {
+      activeGeoJson = geojson;
+      activeMapLabel = label;
+      gisEnabled = true;
+      rebuildArenaMesh();
+      statusText = `Loaded ${label}: ${gisStats.buildings} buildings, ${gisStats.roads} roads, ${gisStats.water} water.`;
+      emitHud();
+    },
+    setGisVisible(vis) {
+      gisEnabled = vis;
+      if (gisGroup) gisGroup.visible = vis;
+      if (arenaGrid) arenaGrid.material.opacity = vis && gisGroup ? 0.25 : 0.75;
+      emitHud();
+    },
+    setBuildingsBlockSensors(flag) {
+      buildingsBlockSensors = flag;
+      emitHud();
     },
     setHudListener(fn) {
       onHudUpdate = fn;
@@ -1488,6 +1564,17 @@ export function createTowerSim(scene, camera) {
             f.group.position.z - t.group.position.z
           );
           if (d <= t.sensorRange && d < nearestDist) {
+            if (buildingsBlockSensors && gisEnabled && gisBuildingsMesh) {
+              losOrigin.set(t.group.position.x, 3.0, t.group.position.z);
+              losDir.subVectors(f.group.position, losOrigin);
+              const losDist = losDir.length();
+              losDir.normalize();
+              raycaster.set(losOrigin, losDir);
+              raycaster.far = losDist;
+              const blocked = raycaster.intersectObject(gisBuildingsMesh, false);
+              raycaster.far = Infinity;
+              if (blocked.length > 0 && blocked[0].distance < losDist - 1) continue;
+            }
             nearestDist = d;
             nearestIdx = i;
           }

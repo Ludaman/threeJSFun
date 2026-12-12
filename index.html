@@ -8,7 +8,7 @@
   <title>Three.js Lab — Offline 3D Playground</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=1.0.11" />
+  <link rel="stylesheet" href="styles.css?v=1.0.12" />
 </head>
 <body>
   <div id="viewport-wrap">
@@ -362,6 +362,26 @@
           </div>
         </div>
 
+        <div class="gis-panel">
+          <div class="control-label">
+            <span id="td-gis-label">GIS Map: Rome, NY</span>
+            <label class="mini-btn gis-file-btn">
+              Load .geojson
+              <input id="ctrl-td-geojson" type="file" accept=".geojson,.json" hidden />
+            </label>
+          </div>
+          <div class="gis-toggles">
+            <label class="toggle-row">
+              <span>Show 3D Map</span>
+              <input id="ctrl-td-gis" type="checkbox" checked />
+            </label>
+            <label class="toggle-row">
+              <span>Buildings Block Radar</span>
+              <input id="ctrl-td-los" type="checkbox" />
+            </label>
+          </div>
+        </div>
+
         <div class="td-actions">
           <button id="btn-td-play" class="hud-btn play-btn" type="button">▶ Play</button>
           <button id="btn-td-sample" class="hud-btn" type="button">Sample</button>
@@ -423,6 +443,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=1.0.11"></script>
+  <script type="module" src="js/app.js?v=1.0.12"></script>
 </body>
 </html>

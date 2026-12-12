@@ -33,6 +33,7 @@ Four playable, self-contained 3D mini-games in [`js/games.js`](js/games.js) show
 - **Robo Walk:** Jointed 3D character walker using hierarchical limb pivot `Group`s (`hips → thigh → knee → shin`, `shoulder → elbow`) and a procedural opposite-phase walk cycle.
 
 ### 6. Tower Sim (3D Tower Defense & Sensor Sandbox)
+- **Real 3D GIS Map Underlay:** Bundled with [`maps/rome.geojson`](maps/rome.geojson) (`js/gis-layer.js`) rendered at true 1:1 meter scale—666 extruded 3D buildings, 660 roads, and 16 waterways inside the 1-mile base—plus a **Load `.geojson`** picker and an optional **Buildings Block Radar** line-of-sight toggle.
 - Drag-and-drop (or tap-to-place, or press **`D`** Defender / **`A`** Attacker / **`B`** Base Point at mouse cursor, **`C`** to copy selected unit, **`Space`** to Play/Pause, **`Delete`** to remove selected).
 - **Move & Customize Individual Units:** Click or drag any Defender, Attacker, or Base Point on the 3D arena to reposition it and edit its own unique stats—including per-attacker **Altitude** (`5–120 m`), **Speed**, and **Target Priority List** across specific Bases and Defenders.
 - Mix four tower weapon types: **Laser** (instant 1-hit beam), **Cone Pulse** (3D AoE shockwave cone), **Scattergun** (5-pellet spread burst), and **Missile** (homing 3D interceptor missiles).

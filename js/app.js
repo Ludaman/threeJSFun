@@ -12,9 +12,9 @@ import {
   buildMaterial,
   createSwarmGroup,
   createCustomShaderMesh
-} from './scenes.js?v=1.0.11';
-import { createGameManager } from './games.js?v=1.0.11';
-import { createTowerSim } from './tower-sim.js?v=1.0.11';
+} from './scenes.js?v=1.0.12';
+import { createGameManager } from './games.js?v=1.0.12';
+import { createTowerSim } from './tower-sim.js?v=1.0.12';
 
 const canvas = document.getElementById('gl-canvas');
 const toastEl = document.getElementById('toast');
@@ -363,7 +363,7 @@ function syncInspectorUI(insp) {
   altOut.textContent = `${insp.altitude} m (~${Math.round(insp.altitude * 3.28)} ft)`;
 }
 
-towerSim.setHudListener(({ running, bases, towers, flyers, kills, breaches, arenaMeters, cellMeters, rulerMeters, inspector, statusText }) => {
+towerSim.setHudListener(({ running, bases, towers, flyers, kills, breaches, arenaMeters, cellMeters, rulerMeters, gis, inspector, statusText }) => {
   if (bases !== undefined) tdBasesEl.textContent = String(bases);
   tdTowersEl.textContent = String(towers);
   tdFlyersEl.textContent = String(flyers);
@@ -375,6 +375,11 @@ towerSim.setHudListener(({ running, bases, towers, flyers, kills, breaches, aren
   }
   if (cellMeters && rulerMeters) {
     tdScaleLegendEl.innerHTML = `Gold ruler: <strong>${rulerMeters}m</strong> • 1 cell: <strong>${cellMeters}m</strong>`;
+  }
+  if (gis) {
+    document.getElementById('td-gis-label').textContent = `GIS: ${gis.label} (${gis.buildings} bldgs, ${gis.roads} rds)`;
+    document.getElementById('ctrl-td-gis').checked = gis.enabled;
+    document.getElementById('ctrl-td-los').checked = gis.blockLos;
   }
   syncInspectorUI(inspector);
   tdStatusEl.textContent = statusText;
@@ -973,6 +978,24 @@ tdPriorityList.addEventListener('click', (e) => {
   if (act === 'up') towerSim.movePriorityTarget(idx, -1);
   else if (act === 'down') towerSim.movePriorityTarget(idx, 1);
   else if (act === 'del') towerSim.removePriorityTarget(idx);
+});
+document.getElementById('ctrl-td-gis').addEventListener('change', (e) => {
+  towerSim.setGisVisible(e.target.checked);
+});
+document.getElementById('ctrl-td-los').addEventListener('change', (e) => {
+  towerSim.setBuildingsBlockSensors(e.target.checked);
+});
+document.getElementById('ctrl-td-geojson').addEventListener('change', async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const gj = JSON.parse(text);
+    towerSim.setGeoJson(gj, file.name);
+  } catch (err) {
+    showToast(`Invalid GeoJSON: ${err.message}`);
+  }
+  e.target.value = '';
 });
 bindRange('ctrl-shader-amp', 'val-shader-amp', (v) => {
   state.shaderAmp = v;
