@@ -582,6 +582,80 @@ input[type="range"] {
   pointer-events: none;
 }
 
+.control-group[hidden],
+.priority-panel[hidden] {
+  display: none;
+}
+
+.td-palette.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.drag-card.base {
+  border-color: rgba(52, 211, 153, 0.55);
+  background: rgba(52, 211, 153, 0.1);
+}
+
+.drag-card.base.active {
+  box-shadow: 0 0 0 2px #34d399;
+}
+
+.priority-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.priority-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 110px;
+  overflow-y: auto;
+}
+
+.priority-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.7);
+  font-size: 11px;
+}
+
+.priority-row-btns {
+  display: flex;
+  gap: 3px;
+}
+
+.priority-add-row {
+  display: flex;
+  gap: 6px;
+}
+
+.priority-add-row select {
+  flex: 1;
+  min-width: 0;
+  background: #0f172a;
+  color: var(--text);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 4px 6px;
+  font-size: 11px;
+}
+
+.mini-btn.active {
+  border-color: #34d399;
+  color: #34d399;
+}
+
 /* Field Guide Modal */
 .modal-backdrop {
   position: fixed;

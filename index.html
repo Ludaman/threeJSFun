@@ -8,7 +8,7 @@
   <title>Three.js Lab — Offline 3D Playground</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=1.0.10" />
+  <link rel="stylesheet" href="styles.css?v=1.0.11" />
 </head>
 <body>
   <div id="viewport-wrap">
@@ -266,12 +266,13 @@
       <!-- LAB 6: 3D TOWER DEFENSE & SENSOR SANDBOX -->
       <section class="lab-pane" data-pane="tower">
         <p class="lab-blurb" id="td-status">
-          Press D (Defender) or A (Attacker) at mouse, or drag &amp; drop!
+          Click/drag units or Bases. Press D (Defender), A (Attacker), B (Base) at mouse!
         </p>
 
         <div class="inspector-bar" id="td-inspector-bar">
           <span id="td-inspector-label">New Unit Defaults</span>
           <div class="inspector-btns" id="td-inspector-btns" hidden>
+            <button id="btn-td-copy" class="mini-btn" type="button" title="Duplicate at mouse or nearby (C)">Copy (C)</button>
             <button id="btn-td-deselect" class="mini-btn" type="button">Done</button>
             <button id="btn-td-delete" class="mini-btn danger" type="button">Remove</button>
           </div>
@@ -279,25 +280,31 @@
 
         <div class="control-group" id="td-group-weapon">
           <div class="control-label">Tower Weapon Type</div>
-          <div class="chip-grid cols-3" id="td-weapon-chips">
+          <div class="chip-grid" id="td-weapon-chips">
             <button class="chip active" type="button" data-weapon="laser">Laser</button>
             <button class="chip" type="button" data-weapon="cone">Cone Pulse</button>
             <button class="chip" type="button" data-weapon="scatter">Scattergun</button>
+            <button class="chip" type="button" data-weapon="missile">Missile</button>
           </div>
         </div>
 
-        <div class="td-palette">
+        <div class="td-palette cols-3">
           <button id="btn-td-drag-tower" class="drag-card" type="button" data-td-drag="tower">
             <strong>🗼 Defender (D)</strong>
-            <span>Drag onto ground or press D</span>
+            <span>Drag or press D</span>
           </button>
           <button id="btn-td-drag-flyer" class="drag-card flyer" type="button" data-td-drag="flyer">
             <strong>🛸 Attacker (A)</strong>
-            <span>Drag in air or press A</span>
+            <span>Drag or press A</span>
+          </button>
+          <button id="btn-td-drag-base" class="drag-card base" type="button" data-td-drag="base">
+            <strong>🏛️ Base (B)</strong>
+            <span>Drag or press B</span>
           </button>
         </div>
 
         <div class="game-hud-bar">
+          <div class="game-score-box">Bases: <strong id="td-bases">1</strong></div>
           <div class="game-score-box">Towers: <strong id="td-towers">0</strong></div>
           <div class="game-score-box">Flyers: <strong id="td-flyers">0</strong></div>
           <div class="game-score-box">Kills: <strong id="td-kills">0</strong></div>
@@ -319,14 +326,40 @@
           <input id="ctrl-td-rate" type="range" min="0.2" max="5" step="0.1" value="1.5" />
         </div>
 
+        <div class="control-group" id="td-group-range">
+          <div class="control-label"><span>Sensor Range</span><span class="val" id="val-td-range">180 m (~590 ft)</span></div>
+          <input id="ctrl-td-range" type="range" min="30" max="400" step="10" value="180" />
+        </div>
+
         <div class="control-group" id="td-group-speed">
           <div class="control-label"><span>Flyer Speed</span><span class="val" id="val-td-speed">45 m/s (101 mph)</span></div>
           <input id="ctrl-td-speed" type="range" min="10" max="150" step="5" value="45" />
         </div>
 
-        <div class="control-group" id="td-group-range">
-          <div class="control-label"><span>Sensor Range</span><span class="val" id="val-td-range">180 m (~590 ft)</span></div>
-          <input id="ctrl-td-range" type="range" min="30" max="400" step="10" value="180" />
+        <div class="control-group" id="td-group-alt">
+          <div class="control-label"><span>Flyer Altitude</span><span class="val" id="val-td-alt">22 m (~72 ft)</span></div>
+          <input id="ctrl-td-alt" type="range" min="5" max="120" step="5" value="22" />
+        </div>
+
+        <div class="control-group" id="td-group-preset">
+          <div class="control-label">Default Attacker Priority</div>
+          <div class="chip-grid cols-3" id="td-preset-chips">
+            <button class="chip active" type="button" data-preset="main">Main Base</button>
+            <button class="chip" type="button" data-preset="nearest-base">Nearest Base</button>
+            <button class="chip" type="button" data-preset="defenders-first">Towers First</button>
+          </div>
+        </div>
+
+        <div class="priority-panel" id="td-priority-panel" hidden>
+          <div class="control-label">
+            <span>Attacker Target Priority List</span>
+            <button id="btn-td-pick-target" class="mini-btn" type="button">Pick on Map</button>
+          </div>
+          <div class="priority-list" id="td-priority-list"></div>
+          <div class="priority-add-row">
+            <select id="td-priority-select" aria-label="Add target to priority list"></select>
+            <button id="btn-td-add-target" class="mini-btn" type="button">+ Add</button>
+          </div>
         </div>
 
         <div class="td-actions">
@@ -390,6 +423,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=1.0.10"></script>
+  <script type="module" src="js/app.js?v=1.0.11"></script>
 </body>
 </html>
