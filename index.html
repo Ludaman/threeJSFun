@@ -8,7 +8,7 @@
   <title>Three.js Lab — Offline 3D Playground</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=1.0.14" />
+  <link rel="stylesheet" href="styles.css?v=1.0.15" />
 </head>
 <body>
   <div id="viewport-wrap">
@@ -45,7 +45,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <aside id="td-map-key" class="map-key-hud" hidden aria-label="Tower Sim Scale and Map Key">
+  <aside id="td-map-key" class="map-key-hud" aria-label="Tower Sim Scale and Map Key">
     <div class="map-scale-wrap">
       <div class="map-scale-label" id="td-live-scale-label">500 m (1,640 ft)</div>
       <div class="map-scale-bar" id="td-live-scale-bar">
@@ -65,19 +65,19 @@
   <aside id="control-dock" class="control-dock" aria-label="Three.js Lab Controls">
     <div class="dock-header">
       <div class="mode-tabs" role="tablist">
-        <button class="tab-btn active" role="tab" aria-selected="true" data-mode="modeler">Modeler</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-mode="modeler">Modeler</button>
         <button class="tab-btn" role="tab" aria-selected="false" data-mode="lighting">Lights &amp; Bloom</button>
         <button class="tab-btn" role="tab" aria-selected="false" data-mode="swarm">Swarm</button>
         <button class="tab-btn" role="tab" aria-selected="false" data-mode="shader">GLSL Shader</button>
         <button class="tab-btn" role="tab" aria-selected="false" data-mode="games">Mini-Games</button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-mode="tower">Tower Sim</button>
+        <button class="tab-btn active" role="tab" aria-selected="true" data-mode="tower">Tower Sim</button>
       </div>
       <button id="btn-collapse" class="collapse-btn" type="button" title="Collapse or expand controls" aria-expanded="true">▾</button>
     </div>
 
     <div class="dock-body">
       <!-- LAB 1: MODELER -->
-      <section class="lab-pane active" data-pane="modeler">
+      <section class="lab-pane" data-pane="modeler">
         <p class="lab-blurb">
           <strong>Geometry + Material = Mesh.</strong> Build procedural 3D shapes in code, tweak PBR surfaces, or tap any object in the scene to raycast-inspect it.
         </p>
@@ -281,7 +281,7 @@
       </section>
 
       <!-- LAB 6: 3D TOWER DEFENSE & SENSOR SANDBOX -->
-      <section class="lab-pane" data-pane="tower">
+      <section class="lab-pane active" data-pane="tower">
         <p class="lab-blurb" id="td-status">
           Click/drag units or Bases. Press D (Defender), A (Attacker), B (Base) at mouse!
         </p>
@@ -460,6 +460,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=1.0.14"></script>
+  <script type="module" src="js/app.js?v=1.0.15"></script>
 </body>
 </html>

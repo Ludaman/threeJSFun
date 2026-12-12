@@ -12,9 +12,9 @@ import {
   buildMaterial,
   createSwarmGroup,
   createCustomShaderMesh
-} from './scenes.js?v=1.0.14';
-import { createGameManager } from './games.js?v=1.0.14';
-import { createTowerSim } from './tower-sim.js?v=1.0.14';
+} from './scenes.js?v=1.0.15';
+import { createGameManager } from './games.js?v=1.0.15';
+import { createTowerSim } from './tower-sim.js?v=1.0.15';
 
 const canvas = document.getElementById('gl-canvas');
 const toastEl = document.getElementById('toast');
@@ -25,7 +25,7 @@ const offlineStatus = document.getElementById('offline-status');
 
 // App state
 const state = {
-  mode: 'modeler', // 'modeler' | 'lighting' | 'swarm' | 'shader'
+  mode: 'tower', // 'modeler' | 'lighting' | 'swarm' | 'shader' | 'games' | 'tower'
   paused: false,
   shape: 'torusKnot',
   matKind: 'standard',
