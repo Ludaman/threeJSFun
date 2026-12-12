@@ -12,9 +12,9 @@ import {
   buildMaterial,
   createSwarmGroup,
   createCustomShaderMesh
-} from './scenes.js?v=1.0.13';
-import { createGameManager } from './games.js?v=1.0.13';
-import { createTowerSim } from './tower-sim.js?v=1.0.13';
+} from './scenes.js?v=1.0.14';
+import { createGameManager } from './games.js?v=1.0.14';
+import { createTowerSim } from './tower-sim.js?v=1.0.14';
 
 const canvas = document.getElementById('gl-canvas');
 const toastEl = document.getElementById('toast');
@@ -253,6 +253,31 @@ const tdGroupPreset = document.getElementById('td-group-preset');
 const tdPriorityPanel = document.getElementById('td-priority-panel');
 const tdPriorityList = document.getElementById('td-priority-list');
 const tdPrioritySelect = document.getElementById('td-priority-select');
+const tdMapKeyHud = document.getElementById('td-map-key');
+const tdLiveScaleLabel = document.getElementById('td-live-scale-label');
+const tdLiveScaleBar = document.getElementById('td-live-scale-bar');
+const SCALE_STEPS = [5, 10, 25, 50, 100, 250, 500, 1000, 2000, 5000, 10000];
+
+function updateLiveZoomScaleBar() {
+  if (state.mode !== 'tower') return;
+  const dist = Math.max(1, camera.position.distanceTo(controls.target));
+  const fovRad = (camera.fov * Math.PI) / 180;
+  const metersPerPx = (2 * dist * Math.tan(fovRad / 2)) / Math.max(1, window.innerHeight);
+
+  let chosenM = SCALE_STEPS[0];
+  for (const m of SCALE_STEPS) {
+    const px = m / metersPerPx;
+    chosenM = m;
+    if (px >= 75 && px <= 165) break;
+    if (px > 165) break;
+  }
+  const pxWidth = Math.max(48, Math.min(180, Math.round(chosenM / metersPerPx)));
+  tdLiveScaleBar.style.width = `${pxWidth}px`;
+  tdLiveScaleLabel.textContent =
+    chosenM >= 1000
+      ? `${chosenM.toLocaleString()} m (${(chosenM / 1609).toFixed(2)} mi)`
+      : `${chosenM} m (${Math.round(chosenM * 3.28)} ft)`;
+}
 const tdPickTargetBtn = document.getElementById('btn-td-pick-target');
 let pickPriorityMode = false;
 
@@ -458,6 +483,7 @@ function syncModeVisibility() {
   controls.enabled = !isGames;
   gameManager.setVisible(isGames);
   towerSim.setVisible(isTower);
+  tdMapKeyHud.hidden = !isTower;
 
   if (isTower) {
     camera.near = 1.5;
@@ -1113,8 +1139,9 @@ function animate() {
   if (state.mode === 'games' && !state.paused) {
     gameManager.update(dt);
   }
-  if (state.mode === 'tower' && !state.paused) {
-    towerSim.update(dt);
+  if (state.mode === 'tower') {
+    if (!state.paused) towerSim.update(dt);
+    updateLiveZoomScaleBar();
   }
 
   if (controls.enabled) {

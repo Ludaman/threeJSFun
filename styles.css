@@ -681,6 +681,92 @@ input[type="range"] {
   padding: 5px 7px;
 }
 
+.map-key-hud {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 11;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 14px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+  max-width: 240px;
+}
+
+.map-key-hud[hidden] {
+  display: none;
+}
+
+.map-scale-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.map-scale-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fef3c7;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-scale-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  height: 7px;
+  width: 110px;
+  border: 1px solid #fbbf24;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.map-scale-bar span:nth-child(odd) {
+  background: #fbbf24;
+}
+
+.map-scale-bar span:nth-child(even) {
+  background: #0f172a;
+}
+
+.map-key-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.key-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.key-chip i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+@media (max-width: 780px) {
+  .map-key-hud {
+    bottom: auto;
+    top: 108px;
+    right: 8px;
+    padding: 6px 9px;
+  }
+
+  .map-key-items {
+    display: none;
+  }
+}
+
 /* Field Guide Modal */
 .modal-backdrop {
   position: fixed;

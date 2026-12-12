@@ -8,7 +8,7 @@
   <title>Three.js Lab — Offline 3D Playground</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=1.0.13" />
+  <link rel="stylesheet" href="styles.css?v=1.0.14" />
 </head>
 <body>
   <div id="viewport-wrap">
@@ -44,6 +44,23 @@
   </header>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <aside id="td-map-key" class="map-key-hud" hidden aria-label="Tower Sim Scale and Map Key">
+    <div class="map-scale-wrap">
+      <div class="map-scale-label" id="td-live-scale-label">500 m (1,640 ft)</div>
+      <div class="map-scale-bar" id="td-live-scale-bar">
+        <span></span><span></span><span></span><span></span>
+      </div>
+    </div>
+    <div class="map-key-items">
+      <span class="key-chip"><i style="background:#38bdf8"></i>Laser / Base</span>
+      <span class="key-chip"><i style="background:#fbbf24"></i>Cone</span>
+      <span class="key-chip"><i style="background:#c084fc"></i>Scatter</span>
+      <span class="key-chip"><i style="background:#fb923c"></i>Missile</span>
+      <span class="key-chip"><i style="background:#f43f5e"></i>Attacker</span>
+      <span class="key-chip"><i style="background:#0ea5e9"></i>Water</span>
+    </div>
+  </aside>
 
   <aside id="control-dock" class="control-dock" aria-label="Three.js Lab Controls">
     <div class="dock-header">
@@ -443,6 +460,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=1.0.13"></script>
+  <script type="module" src="js/app.js?v=1.0.14"></script>
 </body>
 </html>

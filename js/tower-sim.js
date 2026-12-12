@@ -82,6 +82,32 @@ export function createTowerSim(scene, camera) {
   const arenaGroup = new THREE.Group();
   root.add(arenaGroup);
   let arenaGrid = null;
+  const rulerSprites = [];
+
+  function makeScaleSprite(text) {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 64;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.roundRect(6, 6, 244, 52, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fef3c7';
+    ctx.font = 'bold 26px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 128, 33);
+
+    const tex = new THREE.CanvasTexture(c);
+    const mat = new THREE.SpriteMaterial({ map: tex, depthTest: false });
+    const spr = new THREE.Sprite(mat);
+    spr.renderOrder = 10;
+    return spr;
+  }
 
   // Selection highlight ring & target path preview lines
   const selectionRing = new THREE.Mesh(
@@ -100,8 +126,12 @@ export function createTowerSim(scene, camera) {
       const ch = arenaGroup.children[0];
       arenaGroup.remove(ch);
       if (ch.geometry) ch.geometry.dispose();
-      if (ch.material) ch.material.dispose();
+      if (ch.material) {
+        if (ch.material.map) ch.material.map.dispose();
+        ch.material.dispose();
+      }
     }
+    rulerSprites.length = 0;
 
     const size = defaults.arenaMeters;
     const half = size / 2;
@@ -131,17 +161,40 @@ export function createTowerSim(scene, camera) {
     ]);
     arenaGroup.add(new THREE.Line(borderGeom, new THREE.LineBasicMaterial({ color: 0x38bdf8 })));
 
-    const rulerLen = size >= 6000 ? 1000 : size >= 2000 ? 500 : Math.min(200, size * 0.4);
-    const rulerMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
-    const barThick = Math.max(2.2, size * 0.0012);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(rulerLen, 1.2, barThick), rulerMat);
-    bar.position.set(-half + size * 0.03 + rulerLen / 2, 0.8, half - size * 0.025);
-    arenaGroup.add(bar);
+    const rulerLen = size >= 6000 ? 2000 : size >= 2000 ? 1000 : Math.min(200, size * 0.4);
+    const goldMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+    const darkMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const barThick = Math.max(4, size * 0.003);
+    const rulerX0 = -half + size * 0.04;
+    const rulerZ = half - size * 0.035;
+    const segLen = rulerLen / 4;
+
+    for (let i = 0; i < 4; i++) {
+      const seg = new THREE.Mesh(
+        new THREE.BoxGeometry(segLen, 1.4, barThick),
+        i % 2 === 0 ? goldMat : darkMat
+      );
+      seg.position.set(rulerX0 + segLen * (i + 0.5), 0.9, rulerZ);
+      arenaGroup.add(seg);
+    }
 
     for (let i = 0; i <= 4; i++) {
-      const tick = new THREE.Mesh(new THREE.BoxGeometry(barThick * 0.8, 2.0, barThick * 3.2), rulerMat);
-      tick.position.set(-half + size * 0.03 + (rulerLen * i) / 4, 1.0, half - size * 0.025);
+      const tick = new THREE.Mesh(new THREE.BoxGeometry(barThick * 0.55, 2.2, barThick * 2.4), goldMat);
+      tick.position.set(rulerX0 + segLen * i, 1.1, rulerZ);
       arenaGroup.add(tick);
+    }
+
+    const labelSpecs = [
+      { frac: 0, text: '0 m' },
+      { frac: 0.5, text: `${Math.round(rulerLen / 2).toLocaleString()} m` },
+      { frac: 1, text: rulerLen >= 1000 ? `${rulerLen.toLocaleString()} m (${(rulerLen / 1609).toFixed(2)} mi)` : `${Math.round(rulerLen)} m` }
+    ];
+    for (const spec of labelSpecs) {
+      const spr = makeScaleSprite(spec.text);
+      spr.position.set(rulerX0 + rulerLen * spec.frac, barThick * 2.5, rulerZ);
+      spr.scale.set(size * 0.08, size * 0.022, 1);
+      arenaGroup.add(spr);
+      rulerSprites.push(spr);
     }
 
     if (typeof rebuildGisLayer === 'function') rebuildGisLayer();
@@ -680,7 +733,7 @@ export function createTowerSim(scene, camera) {
     const size = defaults.arenaMeters;
     const cellTarget = size >= 6000 ? 1000 : size >= 2000 ? 500 : 100;
     const divisions = Math.max(4, Math.round(size / cellTarget));
-    const rulerMeters = size >= 6000 ? 1000 : size >= 2000 ? 500 : Math.min(200, size * 0.4);
+    const rulerMeters = size >= 6000 ? 2000 : size >= 2000 ? 1000 : Math.min(200, size * 0.4);
     onHudUpdate({
       running,
       towers: towers.length,
@@ -1343,6 +1396,12 @@ export function createTowerSim(scene, camera) {
       }
 
       // Adaptive visual scale: true ~1m (3ft) up close, legible even across 10-mile zoom
+      for (const spr of rulerSprites) {
+        const d = camera.position.distanceTo(spr.position);
+        const w = Math.max(24, Math.min(defaults.arenaMeters * 0.12, d * 0.09));
+        spr.scale.set(w, w * 0.25, 1);
+        spr.position.y = Math.max(6, w * 0.2);
+      }
       for (const b of bases) {
         const d = camera.position.distanceTo(b.group.position);
         b.group.scale.setScalar(Math.max(1, Math.min(5, d * 0.0004)));
