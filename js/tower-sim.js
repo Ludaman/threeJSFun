@@ -121,6 +121,86 @@ export function createTowerSim(scene, camera) {
   const routePreviewMat = new THREE.LineBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.75 });
   let routePreviewLine = null;
 
+  // 3D Measuring Stick (middle-mouse drag or Measure tool)
+  const measureGroup = new THREE.Group();
+  measureGroup.visible = false;
+  root.add(measureGroup);
+
+  const measureStartPin = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 12, 12),
+    new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+  );
+  const measureEndPin = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 12, 12),
+    new THREE.MeshBasicMaterial({ color: 0x67e8f9 })
+  );
+  const measureLineGeom = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(),
+    new THREE.Vector3()
+  ]);
+  const measureLine = new THREE.Line(
+    measureLineGeom,
+    new THREE.LineBasicMaterial({ color: 0xfbbf24, depthTest: false })
+  );
+  measureLine.renderOrder = 15;
+
+  const measureCanvas = document.createElement('canvas');
+  measureCanvas.width = 384;
+  measureCanvas.height = 72;
+  const measureCtx = measureCanvas.getContext('2d');
+  const measureTex = new THREE.CanvasTexture(measureCanvas);
+  const measureSprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: measureTex, depthTest: false })
+  );
+  measureSprite.renderOrder = 20;
+  measureGroup.add(measureLine, measureStartPin, measureEndPin, measureSprite);
+
+  let measuring = false;
+  const measureStart = new THREE.Vector3();
+  const measureEnd = new THREE.Vector3();
+
+  function refreshMeasureVisuals() {
+    const posAttr = measureLineGeom.attributes.position;
+    posAttr.setXYZ(0, measureStart.x, 2.0, measureStart.z);
+    posAttr.setXYZ(1, measureEnd.x, 2.0, measureEnd.z);
+    posAttr.needsUpdate = true;
+
+    measureStartPin.position.set(measureStart.x, 2.0, measureStart.z);
+    measureEndPin.position.set(measureEnd.x, 2.0, measureEnd.z);
+    measureSprite.position.set(
+      (measureStart.x + measureEnd.x) / 2,
+      8.0,
+      (measureStart.z + measureEnd.z) / 2
+    );
+
+    const dist = Math.hypot(measureEnd.x - measureStart.x, measureEnd.z - measureStart.z);
+    const feet = Math.round(dist * 3.28084);
+    const label =
+      dist >= 1000
+        ? `${Math.round(dist).toLocaleString()} m (${(dist / 1609.34).toFixed(2)} mi)`
+        : `${Math.round(dist)} m (${feet.toLocaleString()} ft)`;
+
+    measureCtx.clearRect(0, 0, 384, 72);
+    measureCtx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    measureCtx.strokeStyle = '#fbbf24';
+    measureCtx.lineWidth = 4;
+    measureCtx.beginPath();
+    measureCtx.roundRect(6, 6, 372, 60, 14);
+    measureCtx.fill();
+    measureCtx.stroke();
+    measureCtx.fillStyle = '#fef3c7';
+    measureCtx.font = 'bold 28px system-ui, -apple-system, sans-serif';
+    measureCtx.textAlign = 'center';
+    measureCtx.textBaseline = 'middle';
+    measureCtx.fillText(label, 192, 37);
+    measureTex.needsUpdate = true;
+
+    const eta = (dist / Math.max(1, defaults.enemySpeed)).toFixed(1);
+    const summary = `Measure: ${Math.round(dist).toLocaleString()} m (${(dist / 1609.34).toFixed(2)} mi / ${feet.toLocaleString()} ft) • ~${eta}s @ ${defaults.enemySpeed} m/s`;
+    statusText = summary;
+    return summary;
+  }
+
   function rebuildArenaMesh() {
     while (arenaGroup.children.length > 0) {
       const ch = arenaGroup.children[0];
@@ -756,6 +836,18 @@ export function createTowerSim(scene, camera) {
     });
   }
 
+  function tdStatusUpdateOnly() {
+    onHudUpdate({
+      running,
+      towers: towers.length,
+      flyers: flyers.length,
+      bases: bases.length,
+      kills,
+      breaches,
+      statusText
+    });
+  }
+
   function spawnLaser(fromPos, toPos) {
     const geom = new THREE.BufferGeometry().setFromPoints([fromPos, toPos]);
     const mat = new THREE.LineBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 1 });
@@ -928,6 +1020,8 @@ export function createTowerSim(scene, camera) {
     while (flyers.length) disposeGroup(flyers.pop().group);
     while (bases.length) disposeGroup(bases.pop().group);
     clearProjectiles();
+    measuring = false;
+    measureGroup.visible = false;
 
     // Always keep Main Base #1 so attackers have a default objective
     const mainPos = getDefaultMainBasePos();
@@ -1384,6 +1478,44 @@ export function createTowerSim(scene, camera) {
     endDragExisting() {
       draggingExisting = false;
     },
+    startMeasure(clientX, clientY, rect) {
+      if (!root.visible) return false;
+      pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hit = raycaster.ray.intersectPlane(groundPlane, hitPoint);
+      if (!hit) return false;
+      measureStart.copy(hit);
+      measureEnd.copy(hit);
+      measuring = true;
+      measureGroup.visible = true;
+      refreshMeasureVisuals();
+      emitHud();
+      return true;
+    },
+    isMeasuring() {
+      return measuring;
+    },
+    updateMeasure(clientX, clientY, rect) {
+      if (!measuring) return null;
+      pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hit = raycaster.ray.intersectPlane(groundPlane, hitPoint);
+      if (!hit) return null;
+      measureEnd.copy(hit);
+      const summary = refreshMeasureVisuals();
+      tdStatusUpdateOnly();
+      return summary;
+    },
+    endMeasure() {
+      measuring = false;
+      emitHud();
+    },
+    clearMeasure() {
+      measuring = false;
+      measureGroup.visible = false;
+    },
     togglePlay() {
       if (!running && flyers.length === 0) {
         statusText = 'Drop at least 1 Flying Attacker (press A or drag) first!';
@@ -1482,6 +1614,16 @@ export function createTowerSim(scene, camera) {
       }
 
       // Adaptive visual scale: true ~1m (3ft) up close, legible even across 10-mile zoom
+      if (measureGroup.visible) {
+        const dStart = camera.position.distanceTo(measureStartPin.position);
+        const dEnd = camera.position.distanceTo(measureEndPin.position);
+        const dMid = camera.position.distanceTo(measureSprite.position);
+        measureStartPin.scale.setScalar(Math.max(0.8, Math.min(90, dStart * 0.01)));
+        measureEndPin.scale.setScalar(Math.max(0.8, Math.min(90, dEnd * 0.01)));
+        const mw = Math.max(28, Math.min(defaults.arenaMeters * 0.16, dMid * 0.12));
+        measureSprite.scale.set(mw, mw * 0.19, 1);
+        measureSprite.position.y = Math.max(6, mw * 0.15);
+      }
       for (const spr of rulerSprites) {
         const d = camera.position.distanceTo(spr.position);
         const w = Math.max(24, Math.min(defaults.arenaMeters * 0.12, d * 0.09));

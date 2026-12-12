@@ -38,6 +38,7 @@ Four playable, self-contained 3D mini-games in [`js/games.js`](js/games.js) show
 - **Move & Customize Individual Units:** Click or drag any Defender, Attacker, or Base Point on the 3D arena to reposition it and edit its own unique stats—including per-attacker **Altitude** (`5–120 m`), **Speed**, and **Target Priority List** across specific Bases and Defenders.
 - Mix four tower weapon types: **Laser** (instant 1-hit beam), **Cone Pulse** (3D AoE shockwave cone), **Scattergun** (5-pellet spread burst), and **Missile** (homing 3D interceptor missiles).
 - Scale & customize: **Base Size** (`500 m` up to `16,000 m` / `~10 miles` wide—showing all `1,469` buildings of Rome, NY—with a `1,000 m` 3D scale bar and `~3 ft` units that adapt visually across full zoom), **Tower Fire Rate**, **Flyer Speed** (`m/s` + `mph`), **Flyer Altitude**, and **Sensor Range** (`50–2,500 m`).
+- **3D Measuring Stick:** Hold **Middle-Mouse** and drag anywhere on the map (or toggle **📏 Measure** for touch/trackpad) to measure exact distance in meters, feet, and miles plus estimated flight ETA.
 - **Save & Recall Scenarios (`localStorage`):** Save any custom Base/Tower/Attacker layout (including per-unit weapons, altitudes, speeds, and priority lists) to browser local memory and recall or replay it anytime.
 
 ---

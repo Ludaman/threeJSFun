@@ -12,9 +12,9 @@ import {
   buildMaterial,
   createSwarmGroup,
   createCustomShaderMesh
-} from './scenes.js?v=1.0.18';
-import { createGameManager } from './games.js?v=1.0.18';
-import { createTowerSim } from './tower-sim.js?v=1.0.18';
+} from './scenes.js?v=1.0.19';
+import { createGameManager } from './games.js?v=1.0.19';
+import { createTowerSim } from './tower-sim.js?v=1.0.19';
 
 const canvas = document.getElementById('gl-canvas');
 const toastEl = document.getElementById('toast');
@@ -499,6 +499,7 @@ function syncModeVisibility() {
     controls.minDistance = 4;
     controls.maxDistance = 26000;
     controls.zoomSpeed = 1.6;
+    controls.mouseButtons.MIDDLE = null;
     const view = towerSim.getDefaultCameraView();
     camera.position.copy(view.pos);
     controls.target.copy(view.target);
@@ -511,6 +512,7 @@ function syncModeVisibility() {
     controls.minDistance = 1.8;
     controls.maxDistance = 16;
     controls.zoomSpeed = 1.0;
+    controls.mouseButtons.MIDDLE = THREE.MOUSE.DOLLY;
     if ((prevMode === 'games' || prevMode === 'tower') && !isGames) {
       camera.position.set(0, 2.2, 5.4);
       controls.target.set(0, 0.2, 0);
@@ -536,10 +538,23 @@ const raycaster = new THREE.Raycaster();
 const pointerDownPos = new THREE.Vector2();
 const pointerNDC = new THREE.Vector2();
 
+canvas.addEventListener('mousedown', (e) => {
+  if (state.mode === 'tower' && e.button === 1) e.preventDefault();
+});
+canvas.addEventListener('auxclick', (e) => {
+  if (state.mode === 'tower' && e.button === 1) e.preventDefault();
+});
+
 canvas.addEventListener('pointerdown', (e) => {
   pointerDownPos.set(e.clientX, e.clientY);
   if (state.mode === 'games') {
     gameManager.handleCanvasTap(e.clientX, e.clientY, canvas.getBoundingClientRect());
+    return;
+  }
+  if (state.mode === 'tower' && (e.button === 1 || (measureToolActive && e.button === 0))) {
+    e.preventDefault();
+    controls.enabled = false;
+    towerSim.startMeasure(e.clientX, e.clientY, canvas.getBoundingClientRect());
     return;
   }
   if (state.mode === 'tower' && !armedPlaceKind && !pickPriorityMode) {
@@ -553,6 +568,11 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointerup', (e) => {
   if (state.mode === 'games') return;
   if (state.mode === 'tower') {
+    if (towerSim.isMeasuring()) {
+      towerSim.endMeasure();
+      controls.enabled = true;
+      return;
+    }
     if (towerSim.isDraggingExisting()) {
       towerSim.endDragExisting();
       controls.enabled = true;
@@ -669,6 +689,7 @@ document.querySelectorAll('.tab-btn').forEach((tab) => {
       draggingKind = null;
       setArmedKind(null);
       setPickPriorityMode(false);
+      setMeasureTool(false);
     }
     document.querySelectorAll('.lab-pane').forEach((pane) => {
       pane.classList.toggle('active', pane.dataset.pane === state.mode);
@@ -873,6 +894,9 @@ window.addEventListener('keydown', (e) => {
       towerSim.togglePlay();
     } else if (e.code === 'Delete' || e.code === 'Backspace') {
       towerSim.deleteSelected();
+    } else if (e.code === 'Escape') {
+      towerSim.clearMeasure();
+      setMeasureTool(false);
     }
   }
 });
@@ -894,11 +918,25 @@ window.addEventListener('pointerup', () => {
 // Tower Defense drag-and-drop & controls
 let draggingKind = null;
 let armedPlaceKind = null;
+let measureToolActive = false;
 let dragStartPos = { x: 0, y: 0 };
 let lastPointerPos = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
 const dragTowerBtn = document.getElementById('btn-td-drag-tower');
 const dragFlyerBtn = document.getElementById('btn-td-drag-flyer');
 const dragBaseBtn = document.getElementById('btn-td-drag-base');
+const tdMeasureBtn = document.getElementById('btn-td-measure');
+
+function setMeasureTool(active) {
+  measureToolActive = active;
+  tdMeasureBtn.classList.toggle('active', active);
+}
+tdMeasureBtn.addEventListener('click', () => {
+  setMeasureTool(!measureToolActive);
+  if (measureToolActive) {
+    setArmedKind(null);
+    showToast('Measure tool active — drag anywhere on map (or Middle-Mouse anytime)');
+  }
+});
 
 wireChipGroup('td-weapon-chips', 'weapon', (val) => {
   towerSim.setSetting('weaponType', val);
@@ -927,6 +965,10 @@ document.querySelectorAll('[data-td-drag]').forEach((btn) => {
 window.addEventListener('pointermove', (e) => {
   lastPointerPos = { x: e.clientX, y: e.clientY };
   if (state.mode !== 'tower') return;
+  if (towerSim.isMeasuring()) {
+    towerSim.updateMeasure(e.clientX, e.clientY, canvas.getBoundingClientRect());
+    return;
+  }
   if (towerSim.isDraggingExisting()) {
     towerSim.dragExisting(e.clientX, e.clientY, canvas.getBoundingClientRect());
     return;
@@ -942,6 +984,10 @@ window.addEventListener('pointermove', (e) => {
 });
 
 window.addEventListener('pointerup', (e) => {
+  if (state.mode === 'tower' && towerSim.isMeasuring()) {
+    towerSim.endMeasure();
+    controls.enabled = true;
+  }
   if (state.mode === 'tower' && towerSim.isDraggingExisting()) {
     towerSim.endDragExisting();
     controls.enabled = true;

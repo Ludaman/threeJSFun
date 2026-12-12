@@ -1,4 +1,4 @@
-const CACHE_NAME = 'threejs-lab-v18';
+const CACHE_NAME = 'threejs-lab-v19';
 
 const ASSETS = [
   './',
