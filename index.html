@@ -8,7 +8,7 @@
   <title>Three.js Lab — Offline 3D Playground</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="stylesheet" href="styles.css?v=1.0.12" />
+  <link rel="stylesheet" href="styles.css?v=1.0.13" />
 </head>
 <body>
   <div id="viewport-wrap">
@@ -312,13 +312,13 @@
         </div>
 
         <div class="scale-legend">
-          <span id="td-scale-legend">Gold ruler: <strong>200m</strong> • 1 cell: <strong>100m</strong></span>
-          <span id="td-arena-size">1600m (0.99 mi)</span>
+          <span id="td-scale-legend">Gold ruler: <strong>1000m</strong> • 1 cell: <strong>1000m</strong></span>
+          <span id="td-arena-size">14000m (8.70 mi)</span>
         </div>
 
         <div class="control-group">
-          <div class="control-label"><span>Base Size (1 unit = 1m / 3.3ft)</span><span class="val" id="val-td-scale">1,600 m (1 mi)</span></div>
-          <input id="ctrl-td-scale" type="range" min="200" max="1600" step="200" value="1600" />
+          <div class="control-label"><span>Base Size (1 unit = 1m / 3.3ft)</span><span class="val" id="val-td-scale">14,000 m (8.7 mi)</span></div>
+          <input id="ctrl-td-scale" type="range" min="500" max="16000" step="500" value="14000" />
         </div>
 
         <div class="control-group" id="td-group-rate">
@@ -327,18 +327,18 @@
         </div>
 
         <div class="control-group" id="td-group-range">
-          <div class="control-label"><span>Sensor Range</span><span class="val" id="val-td-range">180 m (~590 ft)</span></div>
-          <input id="ctrl-td-range" type="range" min="30" max="400" step="10" value="180" />
+          <div class="control-label"><span>Sensor Range</span><span class="val" id="val-td-range">550 m (~1804 ft)</span></div>
+          <input id="ctrl-td-range" type="range" min="50" max="2500" step="50" value="550" />
         </div>
 
         <div class="control-group" id="td-group-speed">
-          <div class="control-label"><span>Flyer Speed</span><span class="val" id="val-td-speed">45 m/s (101 mph)</span></div>
-          <input id="ctrl-td-speed" type="range" min="10" max="150" step="5" value="45" />
+          <div class="control-label"><span>Flyer Speed</span><span class="val" id="val-td-speed">90 m/s (201 mph)</span></div>
+          <input id="ctrl-td-speed" type="range" min="10" max="300" step="10" value="90" />
         </div>
 
         <div class="control-group" id="td-group-alt">
-          <div class="control-label"><span>Flyer Altitude</span><span class="val" id="val-td-alt">22 m (~72 ft)</span></div>
-          <input id="ctrl-td-alt" type="range" min="5" max="120" step="5" value="22" />
+          <div class="control-label"><span>Flyer Altitude</span><span class="val" id="val-td-alt">30 m (~98 ft)</span></div>
+          <input id="ctrl-td-alt" type="range" min="5" max="120" step="5" value="30" />
         </div>
 
         <div class="control-group" id="td-group-preset">
@@ -443,6 +443,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=1.0.12"></script>
+  <script type="module" src="js/app.js?v=1.0.13"></script>
 </body>
 </html>

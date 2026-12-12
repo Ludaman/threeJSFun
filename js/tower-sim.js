@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three/three.module.js';
-import { buildGisGroup } from './gis-layer.js?v=1.0.12';
+import { buildGisGroup } from './gis-layer.js?v=1.0.13';
 
 /**
  * 3D Tower Defense & Sensor Sandbox (1 unit = 1 meter ≈ 3.3 ft):
@@ -23,10 +23,10 @@ export function createTowerSim(scene, camera) {
   // Defaults used when spawning NEW units
   const defaults = {
     fireRate: 1.5,
-    enemySpeed: 45,
-    altitude: 22,
-    sensorRange: 180,
-    arenaMeters: 1600,
+    enemySpeed: 90,
+    altitude: 30,
+    sensorRange: 550,
+    arenaMeters: 14000,
     weaponType: 'laser', // 'laser' | 'cone' | 'scatter' | 'missile'
     priorityPreset: 'main' // 'main' | 'nearest-base' | 'defenders-first'
   };
@@ -74,8 +74,8 @@ export function createTowerSim(scene, camera) {
   }
 
   function getDefaultMainBasePos() {
-    const offset = Math.min(140, defaults.arenaMeters * 0.1);
-    return new THREE.Vector3(0, 0, -getHalf() + offset);
+    const offset = Math.min(2200, defaults.arenaMeters * 0.25);
+    return new THREE.Vector3(0, 0, -offset);
   }
 
   // Arena floor + grid + scale ruler
@@ -105,7 +105,7 @@ export function createTowerSim(scene, camera) {
 
     const size = defaults.arenaMeters;
     const half = size / 2;
-    const cellTarget = size >= 400 ? 100 : 50;
+    const cellTarget = size >= 6000 ? 1000 : size >= 2000 ? 500 : 100;
     const divisions = Math.max(4, Math.round(size / cellTarget));
 
     const floor = new THREE.Mesh(
@@ -131,15 +131,16 @@ export function createTowerSim(scene, camera) {
     ]);
     arenaGroup.add(new THREE.Line(borderGeom, new THREE.LineBasicMaterial({ color: 0x38bdf8 })));
 
-    const rulerLen = Math.min(200, size * 0.5);
+    const rulerLen = size >= 6000 ? 1000 : size >= 2000 ? 500 : Math.min(200, size * 0.4);
     const rulerMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(rulerLen, 0.8, 2.2), rulerMat);
-    bar.position.set(-half + 20 + rulerLen / 2, 0.6, half - 18);
+    const barThick = Math.max(2.2, size * 0.0012);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(rulerLen, 1.2, barThick), rulerMat);
+    bar.position.set(-half + size * 0.03 + rulerLen / 2, 0.8, half - size * 0.025);
     arenaGroup.add(bar);
 
     for (let i = 0; i <= 4; i++) {
-      const tick = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.4, 7), rulerMat);
-      tick.position.set(-half + 20 + (rulerLen * i) / 4, 0.8, half - 18);
+      const tick = new THREE.Mesh(new THREE.BoxGeometry(barThick * 0.8, 2.0, barThick * 3.2), rulerMat);
+      tick.position.set(-half + size * 0.03 + (rulerLen * i) / 4, 1.0, half - size * 0.025);
       arenaGroup.add(tick);
     }
 
@@ -676,8 +677,10 @@ export function createTowerSim(scene, camera) {
   }
 
   function emitHud() {
-    const cellTarget = defaults.arenaMeters >= 400 ? 100 : 50;
-    const divisions = Math.max(4, Math.round(defaults.arenaMeters / cellTarget));
+    const size = defaults.arenaMeters;
+    const cellTarget = size >= 6000 ? 1000 : size >= 2000 ? 500 : 100;
+    const divisions = Math.max(4, Math.round(size / cellTarget));
+    const rulerMeters = size >= 6000 ? 1000 : size >= 2000 ? 500 : Math.min(200, size * 0.4);
     onHudUpdate({
       running,
       towers: towers.length,
@@ -685,9 +688,9 @@ export function createTowerSim(scene, camera) {
       bases: bases.length,
       kills,
       breaches,
-      arenaMeters: defaults.arenaMeters,
-      cellMeters: Math.round(defaults.arenaMeters / divisions),
-      rulerMeters: Math.round(Math.min(200, defaults.arenaMeters * 0.5)),
+      arenaMeters: size,
+      cellMeters: Math.round(size / divisions),
+      rulerMeters: Math.round(rulerMeters),
       gis: gisStats ? { ...gisStats, label: activeMapLabel, enabled: gisEnabled, blockLos: buildingsBlockSensors } : null,
       inspector: getActiveInspectorState(),
       statusText
@@ -879,31 +882,31 @@ export function createTowerSim(scene, camera) {
     clearAllUnits();
     const mainBase = bases[0];
     const bz = mainBase.group.position.z;
-    const span = Math.min(340, defaults.arenaMeters * 0.35);
+    const span = Math.min(1800, defaults.arenaMeters * 0.28);
 
-    const b2 = createBase(span * 0.75, bz + span * 0.45);
-    const t1 = createTower(-span * 0.48, bz + span * 0.55, { weaponType: 'laser', fireRate: 2.0, sensorRange: 200 });
-    const t2 = createTower(span * 0.42, bz + span * 0.75, { weaponType: 'missile', fireRate: 1.1, sensorRange: 260 });
-    createTower(0, bz + span * 1.0, { weaponType: 'cone', fireRate: 1.0, sensorRange: 170 });
+    const b2 = createBase(span * 0.85, bz + span * 0.45);
+    const t1 = createTower(-span * 0.48, bz + span * 0.55, { weaponType: 'laser', fireRate: 2.0, sensorRange: 600 });
+    const t2 = createTower(span * 0.42, bz + span * 0.75, { weaponType: 'missile', fireRate: 1.1, sensorRange: 800 });
+    createTower(0, bz + span * 1.0, { weaponType: 'cone', fireRate: 1.0, sensorRange: 500 });
 
     // Mix of altitudes and priority targets
     createFlyer(-span * 0.65, bz + span * 1.75, {
-      speed: 55,
-      altitude: 18,
+      speed: 95,
+      altitude: 22,
       priorityList: [{ kind: 'tower', id: t1.id }, { kind: 'base', id: mainBase.id }]
     });
     createFlyer(0, bz + span * 1.9, {
-      speed: 45,
-      altitude: 65,
+      speed: 80,
+      altitude: 80,
       priorityList: [{ kind: 'base', id: mainBase.id }]
     });
     createFlyer(span * 0.7, bz + span * 1.65, {
-      speed: 65,
-      altitude: 30,
+      speed: 110,
+      altitude: 35,
       priorityList: [{ kind: 'base', id: b2.id }, { kind: 'base', id: mainBase.id }]
     });
 
-    statusText = 'Sample wave: Missile + Laser + Cone vs varied altitudes & priorities!';
+    statusText = 'Sample wave across Rome, NY! Scroll/pinch to zoom from 3ft close-up to 10 miles.';
     emitHud();
   }
 
@@ -966,11 +969,10 @@ export function createTowerSim(scene, camera) {
 
   return {
     getDefaultCameraView() {
-      const basePos = bases.length ? bases[0].group.position : getDefaultMainBasePos();
-      const viewDist = Math.min(720, Math.max(160, defaults.arenaMeters * 0.42));
+      const size = defaults.arenaMeters;
       return {
-        pos: new THREE.Vector3(0, viewDist * 0.65, basePos.z + viewDist * 1.35),
-        target: new THREE.Vector3(0, 0, basePos.z + viewDist * 0.55)
+        pos: new THREE.Vector3(0, size * 0.56, size * 0.68),
+        target: new THREE.Vector3(0, 0, 0)
       };
     },
     setVisible(vis) {
@@ -1277,7 +1279,7 @@ export function createTowerSim(scene, camera) {
         return;
       }
       const camDist = camera.position.distanceTo(pos);
-      const visScale = Math.max(1, Math.min(18, camDist * 0.022));
+      const visScale = Math.max(1, Math.min(220, camDist * 0.018));
 
       this.hideGhosts();
       if (kind === 'tower') {
@@ -1340,14 +1342,18 @@ export function createTowerSim(scene, camera) {
         }
       }
 
-      // Adaptive visual scale: true ~1m (3ft) up close, legible from 1 mile out
+      // Adaptive visual scale: true ~1m (3ft) up close, legible even across 10-mile zoom
+      for (const b of bases) {
+        const d = camera.position.distanceTo(b.group.position);
+        b.group.scale.setScalar(Math.max(1, Math.min(5, d * 0.0004)));
+      }
       for (const t of towers) {
         const d = camera.position.distanceTo(t.group.position);
-        t.unitVisual.scale.setScalar(Math.max(1, Math.min(18, d * 0.022)));
+        t.unitVisual.scale.setScalar(Math.max(1, Math.min(220, d * 0.018)));
       }
       for (const f of flyers) {
         const d = camera.position.distanceTo(f.group.position);
-        const s = Math.max(1, Math.min(18, d * 0.022));
+        const s = Math.max(1, Math.min(220, d * 0.018));
         f.unitVisual.scale.setScalar(s);
         f.groundMarker.scale.setScalar(s);
       }
@@ -1358,7 +1364,7 @@ export function createTowerSim(scene, camera) {
         const pos = u.group.position;
         if (selectedUnit.kind === 'base') {
           selectionRing.position.set(pos.x, 0.7, pos.z);
-          selectionRing.scale.setScalar(18);
+          selectionRing.scale.setScalar(18 * u.group.scale.x);
         } else {
           const s = u.unitVisual.scale.x;
           selectionRing.position.set(pos.x, selectedUnit.kind === 'tower' ? 0.45 : u.altitude, pos.z);

@@ -12,9 +12,9 @@ import {
   buildMaterial,
   createSwarmGroup,
   createCustomShaderMesh
-} from './scenes.js?v=1.0.12';
-import { createGameManager } from './games.js?v=1.0.12';
-import { createTowerSim } from './tower-sim.js?v=1.0.12';
+} from './scenes.js?v=1.0.13';
+import { createGameManager } from './games.js?v=1.0.13';
+import { createTowerSim } from './tower-sim.js?v=1.0.13';
 
 const canvas = document.getElementById('gl-canvas');
 const toastEl = document.getElementById('toast');
@@ -460,15 +460,21 @@ function syncModeVisibility() {
   towerSim.setVisible(isTower);
 
   if (isTower) {
-    scene.fog.density = 0.00025;
-    controls.minDistance = 2.5;
-    controls.maxDistance = 2600;
-    controls.zoomSpeed = 1.4;
+    camera.near = 1.5;
+    camera.far = 45000;
+    camera.updateProjectionMatrix();
+    scene.fog.density = 0;
+    controls.minDistance = 4;
+    controls.maxDistance = 26000;
+    controls.zoomSpeed = 1.6;
     const view = towerSim.getDefaultCameraView();
     camera.position.copy(view.pos);
     controls.target.copy(view.target);
     controls.update();
   } else {
+    camera.near = 0.1;
+    camera.far = 100;
+    camera.updateProjectionMatrix();
     scene.fog.density = 0.038;
     controls.minDistance = 1.8;
     controls.maxDistance = 16;
@@ -930,7 +936,8 @@ const scaleInput = document.getElementById('ctrl-td-scale');
 const scaleOut = document.getElementById('val-td-scale');
 scaleInput.addEventListener('input', () => {
   const m = parseFloat(scaleInput.value);
-  scaleOut.textContent = m >= 1600 ? '1,600 m (1 mi)' : `${m} m`;
+  const mi = (m / 1609).toFixed(1);
+  scaleOut.textContent = `${m.toLocaleString()} m (${mi} mi)`;
   towerSim.setSetting('arenaMeters', m);
 });
 

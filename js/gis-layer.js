@@ -62,11 +62,11 @@ function clipSegment(x0, z0, x1, z1, half) {
   return [x0 + t0 * dx, z0 + t0 * dz, x0 + t1 * dx, z0 + t1 * dz];
 }
 
-function findMedianCenter(geojson) {
-  const lats = [];
-  const lons = [];
-  const fallbackLats = [];
-  const fallbackLons = [];
+function findMapCenter(geojson) {
+  let bMinLat = Infinity, bMaxLat = -Infinity, bMinLon = Infinity, bMaxLon = -Infinity;
+  let hasBuildings = false;
+  let fMinLat = Infinity, fMaxLat = -Infinity, fMinLon = Infinity, fMaxLon = -Infinity;
+  let hasAny = false;
 
   for (const f of geojson.features || []) {
     if (!f.geometry || !f.geometry.coordinates) continue;
@@ -74,23 +74,29 @@ function findMedianCenter(geojson) {
     while (Array.isArray(pt[0])) pt = pt[0];
     if (typeof pt[0] !== 'number' || typeof pt[1] !== 'number') continue;
 
+    const [lon, lat] = pt;
+    hasAny = true;
+    if (lon < fMinLon) fMinLon = lon;
+    if (lon > fMaxLon) fMaxLon = lon;
+    if (lat < fMinLat) fMinLat = lat;
+    if (lat > fMaxLat) fMaxLat = lat;
+
     if (f.properties && f.properties.building) {
-      lons.push(pt[0]);
-      lats.push(pt[1]);
-    } else {
-      fallbackLons.push(pt[0]);
-      fallbackLats.push(pt[1]);
+      hasBuildings = true;
+      if (lon < bMinLon) bMinLon = lon;
+      if (lon > bMaxLon) bMaxLon = lon;
+      if (lat < bMinLat) bMinLat = lat;
+      if (lat > bMaxLat) bMaxLat = lat;
     }
   }
 
-  const useLats = lats.length > 0 ? lats : fallbackLats;
-  const useLons = lons.length > 0 ? lons : fallbackLons;
-  if (useLats.length === 0) return { lat0: 0, lon0: 0 };
-
-  useLats.sort((a, b) => a - b);
-  useLons.sort((a, b) => a - b);
-  const mid = Math.floor(useLats.length / 2);
-  return { lat0: useLats[mid], lon0: useLons[mid] };
+  if (hasBuildings) {
+    return { lat0: (bMinLat + bMaxLat) / 2, lon0: (bMinLon + bMaxLon) / 2 };
+  }
+  if (hasAny) {
+    return { lat0: (fMinLat + fMaxLat) / 2, lon0: (fMinLon + fMaxLon) / 2 };
+  }
+  return { lat0: 0, lon0: 0 };
 }
 
 function parseBuildingHeight(props) {
@@ -114,7 +120,7 @@ export function buildGisGroup(geojson, halfMeters) {
   const group = new THREE.Group();
   group.name = 'GisMapLayer';
 
-  const { lat0, lon0 } = findMedianCenter(geojson);
+  const { lat0, lon0 } = findMapCenter(geojson);
   const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
   const kz = 110540;
 
