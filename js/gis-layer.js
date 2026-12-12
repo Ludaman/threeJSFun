@@ -276,7 +276,7 @@ export function buildGisGroup(geojson, halfMeters) {
         }
         if (any) roadCount++;
       }
-    } else if (props.aeroway) {
+    } else if (props.aeroway && props.aeroway !== 'aerodrome') {
       const aeroKind = props.aeroway;
       const parsedW = parseFloat(String(props.width || ''));
       const ribbonW = Number.isFinite(parsedW) && parsedW > 0

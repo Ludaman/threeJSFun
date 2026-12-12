@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three/three.module.js';
-import { buildGisGroup } from './gis-layer.js?v=1.0.17';
+import { buildGisGroup } from './gis-layer.js?v=1.0.18';
 
 /**
  * 3D Tower Defense & Sensor Sandbox (1 unit = 1 meter ≈ 3.3 ft):
